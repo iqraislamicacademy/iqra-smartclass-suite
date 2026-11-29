@@ -25,6 +25,7 @@
 
   // Folder on disk: H:\Iqra SmartClass Suite\static\Video\
   // Served under /static/ as: Video/<filename>
+  // Optional: aap kisi item ke saath `thumb: "Video/thumbs/image.jpg"` bhi de sakte hain.
   const PROJECT_OFFLINE_VIDEOS = [
     {
       title: "Adil Malik - Surah Teen",
@@ -207,7 +208,7 @@
       }
       .iqra-ov-item-thumb {
         position: relative;
-        height: 124px;
+        height: 132px;
         border-radius: 9px;
         background: linear-gradient(135deg, #0f293a 0%, #134e4a 100%);
         display: flex;
@@ -216,18 +217,26 @@
         cursor: pointer;
         overflow: hidden;
       }
+      .iqra-ov-item-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
       .iqra-ov-center-play {
+        position: absolute;
         width: 44px;
         height: 44px;
         border-radius: 999px;
-        border: 2px solid rgba(255, 255, 255, 0.9);
-        background: rgba(15, 23, 42, 0.55);
+        border: 2px solid rgba(255, 255, 255, 0.92);
+        background: rgba(15, 23, 42, 0.58);
         color: #ffffff;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         font-size: 16px;
         cursor: pointer;
+        z-index: 2;
         transition: transform 0.15s ease, background 0.15s ease;
       }
       .iqra-ov-item-thumb:hover .iqra-ov-center-play {
@@ -429,7 +438,7 @@
       .iqra-ov-draw-menu.open {
         display: flex;
       }
-      /* Left Edge Vertical Minimized Dock (Draggable Up / Down like image_d92595) */
+      /* Left Edge Vertical Minimized Dock (Draggable Up / Down) */
       .iqra-ov-mini-dock {
         position: fixed;
         left: 0;
@@ -1283,11 +1292,12 @@
       playVideoInStage(opts.src, opts.title || "Offline Video");
     }
   };
-  // 3. IQRA OFFLINE GALLERY (PROJECT FOLDER + INDEXEDDB + INSERT VIDEO)
+// 3. IQRA OFFLINE GALLERY (PROJECT FOLDER + INDEXEDDB + INSERT VIDEO + THUMBNAILS)
   let galleryBackdropEl = null;
   let galleryPickInputEl = null;
   let galleryCategoryPickEl = null;
   let selectedGalleryTag = "ALL";
+  const ovThumbnailCache = new Map();
 
   function buildCategorySelectHtml() {
     return VIDEO_CATEGORIES.map((cat) => `<option value="${cat}">${cat}</option>`).join("");
@@ -1314,6 +1324,70 @@
     });
   }
 
+  function captureVideoFrameThumbnail(videoUrl, cacheKey) {
+    if (cacheKey && ovThumbnailCache.has(cacheKey)) {
+      return Promise.resolve(ovThumbnailCache.get(cacheKey));
+    }
+    return new Promise((resolve) => {
+      try {
+        const tempVid = document.createElement("video");
+        tempVid.preload = "metadata";
+        tempVid.muted = true;
+        tempVid.playsInline = true;
+        tempVid.crossOrigin = "anonymous";
+
+        let done = false;
+        const finish = (dataUrl) => {
+          if (done) return;
+          done = true;
+          try {
+            tempVid.removeAttribute("src");
+            tempVid.load();
+          } catch (e) {}
+          if (dataUrl && cacheKey) {
+            ovThumbnailCache.set(cacheKey, dataUrl);
+          }
+          resolve(dataUrl || "");
+        };
+
+        const timer = setTimeout(() => finish(""), 3500);
+
+        tempVid.addEventListener("loadeddata", () => {
+          const seekTarget = tempVid.duration && tempVid.duration > 2 ? 1.5 : 0.2;
+          try {
+            tempVid.currentTime = Math.min(seekTarget, Math.max(0.1, (tempVid.duration || 1) * 0.1));
+          } catch (e) {
+            clearTimeout(timer);
+            finish("");
+          }
+        });
+
+        tempVid.addEventListener("seeked", () => {
+          clearTimeout(timer);
+          try {
+            const cnv = document.createElement("canvas");
+            cnv.width = tempVid.videoWidth || 320;
+            cnv.height = tempVid.videoHeight || 180;
+            const ctx = cnv.getContext("2d");
+            ctx.drawImage(tempVid, 0, 0, cnv.width, cnv.height);
+            finish(cnv.toDataURL("image/jpeg", 0.72));
+          } catch (e) {
+            finish("");
+          }
+        });
+
+        tempVid.addEventListener("error", () => {
+          clearTimeout(timer);
+          finish("");
+        });
+
+        tempVid.src = videoUrl;
+      } catch (e) {
+        resolve("");
+      }
+    });
+  }
+
   function getCombinedVideosList(dbItems) {
     const projectItems = (Array.isArray(PROJECT_OFFLINE_VIDEOS) ? PROJECT_OFFLINE_VIDEOS : [])
       .filter((v) => v && v.file)
@@ -1323,13 +1397,14 @@
           cleanFile.startsWith("http") || cleanFile.startsWith("static/")
             ? cleanFile
             : `Video/${cleanFile}`;
+        const cleanThumb = v.thumb ? encodeURI(String(v.thumb).replace(/^\/+/, "")) : "";
         return {
           id: `proj_${idx}_${cleanFile}`,
           name: v.title || cleanFile.replace(/\.[^/.]+$/, ""),
           category: VIDEO_CATEGORIES.includes(v.category) ? v.category : "Aqaid",
           sourceType: "project",
           src: encodeURI(srcUrl),
-          metaText: "Project Folder (static/Video)",
+          thumb: cleanThumb,
         };
       });
 
@@ -1339,7 +1414,7 @@
       category: VIDEO_CATEGORIES.includes(d.category) ? d.category : "Aqaid",
       sourceType: "indexeddb",
       blob: d.blob,
-      metaText: `${d.sizeMB || "0"} MB • ${d.addedAt || ""}`,
+      thumb: "",
     }));
 
     return [...projectItems, ...localItems];
@@ -1381,7 +1456,7 @@
       gridEl.innerHTML = `
         <div style="grid-column:1/-1;text-align:center;padding:34px 16px;color:#64748b;">
           <i class="fa-solid fa-photo-film" style="font-size:30px;margin-bottom:8px;display:block;color:#0d9488;"></i>
-          No videos found. Load a file using <strong>Insert Video</strong>
+          No videos found. Load a file using <strong>Insert Video</strong> or add videos to the project folder.
         </div>
       `;
       return;
@@ -1393,16 +1468,16 @@
       <div class="iqra-ov-item" data-vid-id="${item.id}">
         <div style="display:flex;flex-direction:column;gap:8px;">
           <div class="iqra-ov-item-thumb ov-gallery-play-btn" data-id="${item.id}" title="Play video">
+            <img id="ovThumbImg_${item.id}" alt="${item.name}" style="display:none;" />
             <button type="button" class="iqra-ov-center-play" aria-label="Play ${item.name}">
               <i class="fa-solid fa-play"></i>
             </button>
           </div>
           <span class="iqra-ov-badge">${item.category}</span>
           <div class="iqra-ov-item-title">${item.name}</div>
-          <div class="iqra-ov-item-meta">${item.metaText}</div>
         </div>
         <div class="iqra-ov-item-footer">
-          <span class="iqra-ov-item-meta">${item.sourceType === "project" ? "Offline Folder" : "Local Storage"}</span>
+          <span class="iqra-ov-item-meta">Iqra Offline Video</span>
           ${
             item.sourceType === "indexeddb"
               ? `<button type="button" class="iqra-ov-btn danger ov-gallery-del-btn" data-id="${item.id}" title="Delete video">
@@ -1415,6 +1490,34 @@
     `
       )
       .join("");
+
+    filtered.forEach(async (item) => {
+      const imgEl = gridEl.querySelector(`#ovThumbImg_${CSS.escape(item.id)}`);
+      if (!imgEl) return;
+
+      if (item.thumb) {
+        imgEl.src = item.thumb;
+        imgEl.style.display = "block";
+        return;
+      }
+
+      const srcForThumb =
+        item.sourceType === "indexeddb" && item.blob
+          ? URL.createObjectURL(item.blob)
+          : item.src;
+      if (!srcForThumb) return;
+
+      const dataUrl = await captureVideoFrameThumbnail(srcForThumb, item.id);
+      if (item.sourceType === "indexeddb" && srcForThumb.startsWith("blob:")) {
+        try {
+          URL.revokeObjectURL(srcForThumb);
+        } catch (e) {}
+      }
+      if (dataUrl && imgEl.isConnected) {
+        imgEl.src = dataUrl;
+        imgEl.style.display = "block";
+      }
+    });
 
     gridEl.querySelectorAll(".ov-gallery-play-btn").forEach((el) => {
       el.addEventListener("click", (e) => {
