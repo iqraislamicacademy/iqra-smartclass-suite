@@ -402,46 +402,57 @@
         </button>
 
 <!-- Right side ka Layers wala button ya wrapper waisa hi rahega -->
-        <!-- Aapka Original BG Wrapper (Bina kisi tabdeeli ke) -->
+        <!-- Updated BG Wrapper: Background Color & Line/Design Style Separate -->
         <div class="bg-tool-wrapper" style="position: relative;">
-          <button class="tool-btn dock-math-style" id="btnBgSettings" title="Canvas Background">
+          <button type="button" class="tool-btn dock-math-style" id="btnBgSettings" title="Canvas Background">
             <i class="fa-solid fa-layer-group"></i>
           </button>
 
           <!-- BACKGROUND POPUP MENU -->
           <div id="bgSettingsPanel" class="bg-settings-panel hidden">
             <div class="bg-panel-title">Board Background</div>
-            
-            <label class="bg-label">Pattern Type:</label>
-            <select id="boardBgSelect" class="bg-select-dropdown">
-              <optgroup label="Plain & Boards">
-                <option value="white">Plain White</option>
-                <option value="green">Chalkboard Green</option>
-                <option value="dark">Dark Board</option>
-                <option value="board-wooden">Wooden Frame Texture</option>
-                <option value="vintage-paper">Vintage Paper</option>
-              </optgroup>
-              
-              <optgroup label="English 4-Line">
-                <option value="fourline-standard">4-Line (Same Color)</option>
-                <option value="fourline-colored">4-Line (Red & Blue Rules)</option>
-              </optgroup>
 
-              <optgroup label="Ruled Lines (Urdu / Arabic / Normal)">
-                <option value="ruled-normal">Ruled (Normal Gap - 32px)</option>
-                <option value="ruled-wide">Ruled (Wide Gap - 50px)</option>
+            <!-- 1. Alag Background Color -->
+            <div class="bg-color-row">
+              <label class="bg-label" for="boardBgColor">Background Color:</label>
+              <input type="color" id="boardBgColor" value="#ffffff" class="bg-color-input" title="Change Board Background Color">
+            </div>
+
+            <!-- 2. Alag Line / Design Style -->
+            <label class="bg-label" for="boardLineStyle">Line / Design Style:</label>
+            <select id="boardLineStyle" class="bg-select-dropdown">
+              <option value="none">No Lines / Plain</option>
+
+              <optgroup label="English 4-Line & Double Line">
+                <option value="fourline-standard">4-Line (Same Color)</option>
+                <option value="fourline-colored">4-Line (Red &amp; Blue Rules)</option>
+                <option value="fourline-margin">4-Line + Left Margin</option>
                 <option value="doubleline-wide">Double Line (Wide Teaching Gap)</option>
               </optgroup>
 
-              <optgroup label="Math & Grid">
+              <optgroup label="Ruled Lines (Urdu / Arabic / Normal)">
+                <option value="ruled-narrow">Ruled (Narrow Gap - 24px)</option>
+                <option value="ruled-normal">Ruled (Normal Gap - 32px)</option>
+                <option value="ruled-wide">Ruled (Wide Gap - 50px)</option>
+                <option value="margin-ruled">Ruled + Left Margin</option>
+              </optgroup>
+
+              <optgroup label="Math, Grid &amp; Patterns">
                 <option value="grid-small">Math Grid (Small)</option>
                 <option value="grid-large">Math Grid (Large)</option>
+                <option value="graph-major">Graph Grid (Major + Minor)</option>
                 <option value="dotted">Dotted Grid</option>
+                <option value="isometric-dots">Isometric Dots</option>
+                <option value="cross-grid">Cross Grid</option>
+                <option value="diagonal-stripes">Diagonal Stripes</option>
+                <option value="checker-tiles">Checker Tiles</option>
+                <option value="board-wooden">Wooden Grid</option>
               </optgroup>
             </select>
 
+            <!-- 3. Line / Design Color -->
             <div class="bg-color-row">
-              <label class="bg-label">Line / Pattern Color:</label>
+              <label class="bg-label" for="bgPatternColor">Line / Pattern Color:</label>
               <input type="color" id="bgPatternColor" value="#94a3b8" class="bg-color-input" title="Change Line Color">
             </div>
           </div>
@@ -922,5 +933,6 @@
   <script src="tablet-sync.js"></script>
   <script src="live-class.js"></script>
   <script src="offline-video.js"></script>
+  <script src="background.js"></script>
 </body>
 </html>

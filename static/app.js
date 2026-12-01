@@ -645,192 +645,34 @@ fabricCanvas.on("mouse:up", () => {
   if (typeof updateCustomCursor === "function") updateCustomCursor();
 });
 
-// ==========================================
-// 5. BACKGROUND SYSTEM (ERASER & UNDO SAFE)
-// ==========================================
-const btnBgSettings = document.getElementById("btnBgSettings");
-const bgSettingsPanel = document.getElementById("bgSettingsPanel");
-const boardBgSelect = document.getElementById("boardBgSelect");
-const bgPatternColor = document.getElementById("bgPatternColor");
-
-if (btnBgSettings && bgSettingsPanel) {
-  btnBgSettings.addEventListener("click", (e) => {
-    e.stopPropagation();
-    bgSettingsPanel.classList.toggle("hidden");
-  });
-
-  document.addEventListener("click", (e) => {
-    if (!bgSettingsPanel.contains(e.target) && e.target !== btnBgSettings) {
-      bgSettingsPanel.classList.add("hidden");
-    }
-  });
-}
-
-function updateBoardBackground() {
-  if (typeof fabricCanvas === "undefined" || !fabricCanvas) return;
-
-  const bgType = boardBgSelect ? boardBgSelect.value : "white";
-  const lineColor = bgPatternColor ? bgPatternColor.value : "#94a3b8";
-  const container = document.getElementById("canvasWrapper") || (fabricCanvas && fabricCanvas.wrapperEl);
-
-  if (!container) return;
-
-  fabricCanvas.backgroundColor = null;
-  fabricCanvas.clearContext(fabricCanvas.contextContainer);
-
-  if (bgType === "white") {
-    container.style.backgroundImage = "none";
-    container.style.backgroundColor = "#ffffff";
-    fabricCanvas.requestRenderAll();
-    return;
-  }
-  if (bgType === "green") {
-    container.style.backgroundImage = "none";
-    container.style.backgroundColor = "#0f5132";
-    fabricCanvas.requestRenderAll();
-    return;
-  }
-  if (bgType === "dark") {
-    container.style.backgroundImage = "none";
-    container.style.backgroundColor = "#0f172a";
-    fabricCanvas.requestRenderAll();
-    return;
-  }
-  if (bgType === "vintage-paper") {
-    container.style.backgroundImage = "none";
-    container.style.backgroundColor = "#fcf6e8";
-    fabricCanvas.requestRenderAll();
-    return;
-  }
-
-  const patternCanvas = document.createElement("canvas");
-  const pctx = patternCanvas.getContext("2d");
-
-  if (bgType === "grid-small") {
-    patternCanvas.width = 30;
-    patternCanvas.height = 30;
-    pctx.fillStyle = "#ffffff";
-    pctx.fillRect(0, 0, 30, 30);
-    pctx.strokeStyle = lineColor;
-    pctx.lineWidth = 1;
-    pctx.strokeRect(0, 0, 30, 30);
-  } else if (bgType === "grid-large") {
-    patternCanvas.width = 50;
-    patternCanvas.height = 50;
-    pctx.fillStyle = "#ffffff";
-    pctx.fillRect(0, 0, 50, 50);
-    pctx.strokeStyle = lineColor;
-    pctx.lineWidth = 1.2;
-    pctx.strokeRect(0, 0, 50, 50);
-  } else if (bgType === "dotted") {
-    patternCanvas.width = 30;
-    patternCanvas.height = 30;
-    pctx.fillStyle = "#ffffff";
-    pctx.fillRect(0, 0, 30, 30);
-    pctx.fillStyle = lineColor;
-    pctx.beginPath();
-    pctx.arc(15, 15, 1.8, 0, Math.PI * 2);
-    pctx.fill();
-  } else if (bgType === "ruled-normal") {
-    patternCanvas.width = 100;
-    patternCanvas.height = 32;
-    pctx.fillStyle = "#ffffff";
-    pctx.fillRect(0, 0, 100, 32);
-    pctx.strokeStyle = lineColor;
-    pctx.lineWidth = 1;
-    pctx.beginPath();
-    pctx.moveTo(0, 31);
-    pctx.lineTo(100, 31);
-    pctx.stroke();
-  } else if (bgType === "ruled-wide") {
-    patternCanvas.width = 100;
-    patternCanvas.height = 50;
-    pctx.fillStyle = "#ffffff";
-    pctx.fillRect(0, 0, 100, 50);
-    pctx.strokeStyle = lineColor;
-    pctx.lineWidth = 1.2;
-    pctx.beginPath();
-    pctx.moveTo(0, 49);
-    pctx.lineTo(100, 49);
-    pctx.stroke();
-  } else if (bgType === "doubleline-wide") {
-    patternCanvas.width = 100;
-    patternCanvas.height = 70;
-    pctx.fillStyle = "#ffffff";
-    pctx.fillRect(0, 0, 100, 70);
-    pctx.strokeStyle = lineColor;
-    pctx.lineWidth = 1.2;
-    pctx.beginPath();
-    pctx.moveTo(0, 20);
-    pctx.lineTo(100, 20);
-    pctx.moveTo(0, 60);
-    pctx.lineTo(100, 60);
-    pctx.stroke();
-  } else if (bgType === "fourline-standard") {
-    patternCanvas.width = 100;
-    patternCanvas.height = 72;
-    pctx.fillStyle = "#ffffff";
-    pctx.fillRect(0, 0, 100, 72);
-    pctx.strokeStyle = lineColor;
-    pctx.lineWidth = 1;
-    [18, 36, 54, 71].forEach((y) => {
-      pctx.beginPath();
-      pctx.moveTo(0, y);
-      pctx.lineTo(100, y);
-      pctx.stroke();
-    });
-  } else if (bgType === "fourline-colored") {
-    patternCanvas.width = 100;
-    patternCanvas.height = 72;
-    pctx.fillStyle = "#ffffff";
-    pctx.fillRect(0, 0, 100, 72);
-    pctx.lineWidth = 1.2;
-
-    pctx.strokeStyle = "#dc2626";
-    pctx.beginPath();
-    pctx.moveTo(0, 18);
-    pctx.lineTo(100, 18);
-    pctx.stroke();
-
-    pctx.strokeStyle = lineColor;
-    pctx.beginPath();
-    pctx.moveTo(0, 36);
-    pctx.lineTo(100, 36);
-    pctx.moveTo(0, 54);
-    pctx.lineTo(100, 54);
-    pctx.stroke();
-
-    pctx.strokeStyle = "#dc2626";
-    pctx.beginPath();
-    pctx.moveTo(0, 71);
-    pctx.lineTo(100, 71);
-    pctx.stroke();
-  } else if (bgType === "board-wooden") {
-    patternCanvas.width = 40;
-    patternCanvas.height = 40;
-    pctx.fillStyle = "#1e3a1e";
-    pctx.fillRect(0, 0, 40, 40);
-    pctx.strokeStyle = "rgba(255,255,255,0.08)";
-    pctx.lineWidth = 1;
-    pctx.strokeRect(0, 0, 40, 40);
-  }
-
-  container.style.backgroundColor = "transparent";
-  container.style.backgroundImage = "url(" + patternCanvas.toDataURL() + ")";
-  container.style.backgroundRepeat = "repeat";
-
-  fabricCanvas.requestRenderAll();
-}
-
-if (boardBgSelect) boardBgSelect.addEventListener("change", updateBoardBackground);
-if (bgPatternColor) bgPatternColor.addEventListener("input", updateBoardBackground);
+// =========================================================================
+// Clear / Delete Board Button Behavior
+// Is button (#btnClearBoard) ko dabane par sirf board/canvas ke objects
+// aur drawings clear honge — background lines, patterns, aur board base
+// color delete ya reset nahi honge.
+// =========================================================================
 
 const btnClearBoard = document.getElementById("btnClearBoard");
 if (btnClearBoard) {
   btnClearBoard.addEventListener("click", () => {
-    fabricCanvas.clear();
-    fabricCanvas.setBackgroundColor(currentBgColor, fabricCanvas.renderAll.bind(fabricCanvas));
-    saveCanvasState();
+    // Sirf canvas ke drawings/objects clear karein, background lines/pattern ko chhede bina
+    fabricCanvas.getObjects().slice().forEach((obj) => {
+      fabricCanvas.remove(obj);
+    });
+    fabricCanvas.discardActiveObject();
+
+    // Agar updateBoardBackground() maujood hai to background pattern/color barkarar rakhein
+    if (typeof updateBoardBackground === "function") {
+      updateBoardBackground();
+    } else if (typeof currentBgColor !== "undefined") {
+      fabricCanvas.setBackgroundColor(currentBgColor, fabricCanvas.renderAll.bind(fabricCanvas));
+    } else {
+      fabricCanvas.requestRenderAll();
+    }
+
+    if (typeof saveCanvasState === "function") {
+      saveCanvasState();
+    }
   });
 }
 
