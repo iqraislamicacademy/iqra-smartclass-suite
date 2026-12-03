@@ -822,7 +822,7 @@ this.cachedSurfaceCanvases = [];
       }
     },
 
-    setFingerEraserEnabled(enabled) {
+   setFingerEraserEnabled(enabled) {
       this.fingerEraserEnabled = Boolean(enabled);
       const dockBtn = document.getElementById("btnToggleActivePenMode");
       const statusDot = document.getElementById("activePenStatusDot");
@@ -830,16 +830,16 @@ this.cachedSurfaceCanvases = [];
         if (this.fingerEraserEnabled) {
           dockBtn.classList.add("active");
           dockBtn.title = "Active Pen: ON (Stylus writes, Finger erases)";
-          dockBtn.style.background = "#ecfdf5";
-          dockBtn.style.borderColor = "#10b981";
-          dockBtn.style.color = "#059669";
-          if (statusDot) statusDot.style.background = "#10b981";
+          dockBtn.style.setProperty("background", "rgba(15, 42, 110, 0.75)", "important");
+          dockBtn.style.setProperty("border-color", "#1e3a8a", "important");
+          dockBtn.style.setProperty("color", "#ffffff", "important");
+          if (statusDot) statusDot.style.background = "#93c5fd";
         } else {
           dockBtn.classList.remove("active");
           dockBtn.title = "Active Pen: OFF (Finger & Passive Pen write normally)";
-          dockBtn.style.background = "";
-          dockBtn.style.borderColor = "";
-          dockBtn.style.color = "";
+          dockBtn.style.removeProperty("background");
+          dockBtn.style.removeProperty("border-color");
+          dockBtn.style.removeProperty("color");
           if (statusDot) statusDot.style.background = "#94a3b8";
         }
       }
