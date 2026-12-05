@@ -1646,34 +1646,6 @@ window.convertHandwritingToText = async function () {
     });
   }
 
-  window.addEventListener(
-    "click",
-    function (e) {
-      const btn = e.target.closest("#btnToggleSidebar");
-      if (!btn) return;
-
-      e.preventDefault();
-      e.stopPropagation();
-      e.stopImmediatePropagation();
-
-      if (sidebar) {
-        const isHidden = sidebar.style.display === "none" || sidebar.classList.contains("collapsed");
-        if (isHidden) {
-          sidebar.classList.remove("collapsed", "hidden");
-          sidebar.style.removeProperty("display");
-          sidebar.style.display = "flex";
-        } else {
-          sidebar.classList.add("collapsed");
-          sidebar.style.display = "none";
-        }
-      }
-
-      if (typeof window.resizeCanvas === "function") {
-        setTimeout(window.resizeCanvas, 50);
-      }
-    },
-    true
-  );
 
   document.addEventListener(
     "click",

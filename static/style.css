@@ -1089,6 +1089,10 @@ body.split-active #documentPane,
   align-items: center;
   overflow: hidden;
   touch-action: none;
+  #iqraBoardPageDock.iqra-board-dock.is-dragging {
+  transition: none !important;
+  cursor: grabbing;
+}
   transition: height 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease;
   will-change: height;
 }
@@ -3556,4 +3560,100 @@ aside#sidebar > .sidebar-header i,
   padding: 2px 8px !important;
   border-radius: 999px !important;
   border: 1px solid rgba(56, 189, 248, 0.35) !important;
+}
+
+/* ==========================================================================
+   CLEAN MULTI-PAGE + ZOOM DOCK (TRANSPARENT AT REST, CRISP ON PROXIMITY)
+   ========================================================================== */
+#iqraBoardPageDock.iqra-board-dock {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%) translateY(0);
+  z-index: 65;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.35);
+  backdrop-filter: blur(8px);
+  color: #f8fafc;
+  font-size: 0.76rem;
+  font-weight: 600;
+  opacity: 0.22;
+  transition: opacity 0.22s ease, transform 0.22s ease, background 0.2s ease;
+  user-select: none;
+}
+
+#iqraBoardPageDock.iqra-board-dock.is-near,
+#iqraBoardPageDock.iqra-board-dock:hover,
+#iqraBoardPageDock.iqra-board-dock:focus-within {
+  opacity: 1;
+}
+
+#iqraBoardPageDock.iqra-board-dock.is-hidden {
+  opacity: 0;
+  transform: translateX(-50%) translateY(14px);
+  pointer-events: none;
+}
+
+#iqraBoardPageDock .iqra-dock-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.88);
+  color: #f8fafc;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+#iqraBoardPageDock .iqra-dock-btn:hover:not(:disabled) {
+  background: rgba(51, 65, 85, 0.96);
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+#iqraBoardPageDock .iqra-dock-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+#iqraBoardPageDock .iqra-add-page-btn {
+  background: rgba(2, 132, 199, 0.28);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #e0f2fe;
+}
+
+#iqraBoardPageDock .iqra-add-page-btn:hover:not(:disabled) {
+  background: rgba(2, 132, 199, 0.48);
+}
+
+#iqraBoardPageDock .iqra-zoom-reset-btn {
+  min-width: 42px;
+  font-variant-numeric: tabular-nums;
+}
+
+#iqraBoardPageDock .iqra-page-counter {
+  min-width: 40px;
+  text-align: center;
+  color: #f1f5f9;
+  font-variant-numeric: tabular-nums;
+  padding: 0 2px;
+}
+
+#iqraBoardPageDock .iqra-dock-divider {
+  width: 1px;
+  height: 15px;
+  background: rgba(148, 163, 184, 0.3);
+  margin: 0 2px;
 }
