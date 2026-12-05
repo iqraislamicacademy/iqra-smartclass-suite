@@ -1,6 +1,12 @@
 // ==========================================================================
-// IQRA SMARTCLASS SUITE - 3-FINGER / PALM MULTI-TOUCH ERASER
-// File: static/eraser-touch.js
+// IQRA SMARTCLASS SUITE - 3-FINGER TRIGGER + 1-FINGER LATCHED TOUCH ERASER
+// File: eraser-touch.js
+// Logic:
+// - Active Pen Mode ON  -> eraser-tool.js handles 1-finger erase + pen write
+// - Active Pen Mode OFF ->
+//     1) 3+ fingers touch -> Eraser mode locks ON
+//     2) Even if fingers drop to 1 finger while moving -> Eraser stays ON
+//     3) Once ALL touches leave the screen (0 touches) -> Eraser turns OFF
 // ==========================================================================
 (function (window) {
   "use strict";
@@ -8,14 +14,20 @@
   if (window.IqraEraserTouchInitialized) return;
   window.IqraEraserTouchInitialized = true;
 
-  const MIN_FINGERS_TO_ERASE = 3;
+  const MIN_FINGERS_TO_TRIGGER = 3;
 
   const activeTouches = new Map();
+  let syncFingerCount = 0;
+  let syncPoint = null;
 
-  let isMultiTouchErasing = false;
+  // Ek baar 3 fingers se trigger ho jaye to jab tak sab touches na haten,
+  // 1 finger rehne par bhi eraser locked rahega
+  let isLatchedErasing = false;
   let eraseGestureModified = false;
-  let wasDrawingBeforeMultiErase = false;
-  let wasSelectionBeforeMultiErase = false;
+  let wasDrawingBeforeErase = false;
+  let wasSelectionBeforeErase = false;
+  let lastEraseClientPt = null;
+
   let fallbackRingEl = null;
   let fallbackLastSurfacePts = new WeakMap();
   let fallbackCachedTargets = [];
@@ -51,7 +63,16 @@
     return window.fabricCanvas || (window.board && window.board.canvas) || null;
   }
 
-  function getTouchesCentroidAndSpread() {
+  function getEffectiveFingerCount() {
+    const bridgeCount = Number(window.__iqraTabletSyncTouchCount || syncFingerCount || 0);
+    return Math.max(activeTouches.size, bridgeCount);
+  }
+
+  function getEraseTargetPoint() {
+    if (syncPoint && Number(window.__iqraTabletSyncTouchCount || syncFingerCount || 0) >= 1) {
+      return { x: syncPoint.x, y: syncPoint.y, spread: 80 };
+    }
+
     let sumX = 0;
     let sumY = 0;
     let count = 0;
@@ -70,14 +91,15 @@
       if (pt.y > maxY) maxY = pt.y;
     });
 
-    if (count === 0) return null;
-    const spread = Math.hypot(maxX - minX, maxY - minY);
-    return {
-      x: sumX / count,
-      y: sumY / count,
-      spread,
-      count,
-    };
+    if (count > 0) {
+      return {
+        x: sumX / count,
+        y: sumY / count,
+        spread: count >= 2 ? Math.hypot(maxX - minX, maxY - minY) : 0,
+      };
+    }
+
+    return lastEraseClientPt ? { x: lastEraseClientPt.x, y: lastEraseClientPt.y, spread: 0 } : null;
   }
 
   function getEraseRadius(spread) {
@@ -85,7 +107,7 @@
       window.EraserSizeController && typeof window.EraserSizeController.getDiameter === "function"
         ? window.EraserSizeController.getDiameter()
         : 95;
-    const dynamicDia = Math.min(150, Math.max(baseDia, Math.round(spread * 0.9)));
+    const dynamicDia = spread >= 2 ? Math.min(150, Math.max(baseDia, Math.round(spread * 0.85))) : baseDia;
     return dynamicDia / 2;
   }
 
@@ -242,7 +264,7 @@
     return modified;
   }
 
-  function cancelAccidentalStrokeOnCanvas(fc) {
+  function forceDrawingOffForEraser(fc) {
     if (!fc) return;
     fc._isCurrentlyDrawing = false;
     if (fc.freeDrawingBrush) {
@@ -252,19 +274,19 @@
     fc.selection = false;
     fc.skipTargetFind = true;
     fc.discardActiveObject();
-    fc.requestRenderAll();
   }
 
-  function startMultiTouchErase() {
-    if (isMultiTouchErasing) return;
-    isMultiTouchErasing = true;
+  function startLatchedErase() {
+    if (isLatchedErasing) return;
+    isLatchedErasing = true;
     eraseGestureModified = false;
 
     const fc = getFc();
     if (fc) {
-      wasDrawingBeforeMultiErase = Boolean(fc.isDrawingMode);
-      wasSelectionBeforeMultiErase = Boolean(fc.selection);
-      cancelAccidentalStrokeOnCanvas(fc);
+      wasDrawingBeforeErase = Boolean(fc.isDrawingMode);
+      wasSelectionBeforeErase = Boolean(fc.selection);
+      forceDrawingOffForEraser(fc);
+      fc.requestRenderAll();
     }
 
     if (window.LayerErasingEngine) {
@@ -275,36 +297,45 @@
     }
   }
 
-  function stepMultiTouchErase() {
-    const info = getTouchesCentroidAndSpread();
-    if (!info) return;
+  function stepLatchedErase() {
+    if (!isLatchedErasing) return;
+    const ptInfo = getEraseTargetPoint();
+    if (!ptInfo) return;
 
-    const radius = getEraseRadius(info.spread);
-    showRing(info.x, info.y, radius);
+    lastEraseClientPt = { x: ptInfo.x, y: ptInfo.y };
+
+    const fc = getFc();
+    if (fc) {
+      forceDrawingOffForEraser(fc);
+    }
+
+    const radius = getEraseRadius(ptInfo.spread);
+    showRing(ptInfo.x, ptInfo.y, radius);
 
     if (window.LayerErasingEngine) {
-      const d1 = window.LayerErasingEngine.eraseOnWhiteboard?.(info.x, info.y, radius) || false;
-      const d2 = window.LayerErasingEngine.eraseOnOverlaysAndMath?.(info.x, info.y, radius) || false;
+      const d1 = window.LayerErasingEngine.eraseOnWhiteboard?.(ptInfo.x, ptInfo.y, radius) || false;
+      const d2 = window.LayerErasingEngine.eraseOnOverlaysAndMath?.(ptInfo.x, ptInfo.y, radius) || false;
       if (d1 || d2) eraseGestureModified = true;
       return;
     }
 
-    if (fallbackEraseAt(info.x, info.y, radius)) {
+    if (fallbackEraseAt(ptInfo.x, ptInfo.y, radius)) {
       eraseGestureModified = true;
     }
   }
 
-  function finishMultiTouchErase() {
-    if (!isMultiTouchErasing) return;
-    isMultiTouchErasing = false;
+  function stopLatchedErase() {
+    if (!isLatchedErasing) return;
+    isLatchedErasing = false;
+    lastEraseClientPt = null;
     hideRing();
 
     const fc = getFc();
     if (fc && !(window.SmartEraserEngine && window.SmartEraserEngine.isToolbarEraserSelected)) {
       fc.skipTargetFind = false;
-      fc.selection = wasSelectionBeforeMultiErase;
+      fc.selection = wasSelectionBeforeErase;
       if (
-        wasDrawingBeforeMultiErase ||
+        wasDrawingBeforeErase ||
         (window.SmartEraserEngine && window.SmartEraserEngine.isAnyDrawingToolActive?.())
       ) {
         fc.isDrawingMode = true;
@@ -322,24 +353,44 @@
     fallbackCachedSurfaces = [];
   }
 
-  function bindThreeFingerEvents() {
+  function syncTouchListFromEvent(touchList) {
+    activeTouches.clear();
+    if (!touchList) return;
+    for (let i = 0; i < touchList.length; i++) {
+      const t = touchList[i];
+      activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+    }
+  }
+
+  function bindEvents() {
+    // 1. PointerEvents (PC / Spacedesk / Touch)
     window.addEventListener(
       "pointerdown",
       (e) => {
         if (e.pointerType !== "touch") return;
         if (isActivePenButtonOn()) return;
         if (window.SmartEraserEngine && window.SmartEraserEngine.isToolbarEraserSelected) return;
+
+        // Agar eraser pehle se lock hai (1 ungli bachi thi aur doosri dubara lagi)
+        if (isLatchedErasing) {
+          activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          stepLatchedErase();
+          return;
+        }
+
         if (isUiControlTarget(e.target) || !isDrawableWorkspaceTarget(e.target)) return;
 
         activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-        if (activeTouches.size >= MIN_FINGERS_TO_ERASE) {
+        if (getEffectiveFingerCount() >= MIN_FINGERS_TO_TRIGGER) {
           e.preventDefault();
           e.stopPropagation();
           e.stopImmediatePropagation();
-
-          startMultiTouchErase();
-          stepMultiTouchErase();
+          startLatchedErase();
+          stepLatchedErase();
         }
       },
       { passive: false, capture: true }
@@ -349,42 +400,121 @@
       "pointermove",
       (e) => {
         if (e.pointerType !== "touch") return;
-        if (!activeTouches.has(e.pointerId)) return;
 
-        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activeTouches.has(e.pointerId)) {
+          activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
 
-        if (isMultiTouchErasing) {
+        if (isLatchedErasing) {
           e.preventDefault();
           e.stopPropagation();
           e.stopImmediatePropagation();
-          stepMultiTouchErase();
+          stepLatchedErase();
         }
       },
       { passive: false, capture: true }
     );
 
-    const handleTouchEnd = (e) => {
+    const handlePointerEnd = (e) => {
       if (e.pointerType !== "touch") return;
       activeTouches.delete(e.pointerId);
 
-      if (isMultiTouchErasing) {
+      if (isLatchedErasing) {
         e.preventDefault();
         e.stopPropagation();
 
-        if (activeTouches.size === 0) {
-          finishMultiTouchErase();
+        // Jab tak kam se kam 1 touch baqi hai, eraser lock rahega;
+        // sab touch hatne par (0 touches) eraser band hoga
+        if (getEffectiveFingerCount() === 0) {
+          stopLatchedErase();
         }
       }
     };
 
-    window.addEventListener("pointerup", handleTouchEnd, { passive: false, capture: true });
-    window.addEventListener("pointercancel", handleTouchEnd, { passive: false, capture: true });
+    window.addEventListener("pointerup", handlePointerEnd, { passive: false, capture: true });
+    window.addEventListener("pointercancel", handlePointerEnd, { passive: false, capture: true });
+
+    // 2. Native TouchEvents fallback (Android / WebView)
+    window.addEventListener(
+      "touchstart",
+      (e) => {
+        if (isActivePenButtonOn()) return;
+        if (window.SmartEraserEngine && window.SmartEraserEngine.isToolbarEraserSelected) return;
+
+        if (!isLatchedErasing && (isUiControlTarget(e.target) || !isDrawableWorkspaceTarget(e.target))) {
+          return;
+        }
+
+        syncTouchListFromEvent(e.touches);
+
+        if (!isLatchedErasing && getEffectiveFingerCount() >= MIN_FINGERS_TO_TRIGGER) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          startLatchedErase();
+          stepLatchedErase();
+        } else if (isLatchedErasing) {
+          e.preventDefault();
+          e.stopPropagation();
+          stepLatchedErase();
+        }
+      },
+      { passive: false, capture: true }
+    );
+
+    window.addEventListener(
+      "touchmove",
+      (e) => {
+        if (isActivePenButtonOn()) return;
+        syncTouchListFromEvent(e.touches);
+
+        if (isLatchedErasing) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          stepLatchedErase();
+        }
+      },
+      { passive: false, capture: true }
+    );
+
+    const handleNativeTouchEnd = (e) => {
+      syncTouchListFromEvent(e.touches);
+      if (isLatchedErasing) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.touches || e.touches.length === 0) {
+          stopLatchedErase();
+        }
+      }
+    };
+
+    window.addEventListener("touchend", handleNativeTouchEnd, { passive: false, capture: true });
+    window.addEventListener("touchcancel", handleNativeTouchEnd, { passive: false, capture: true });
+
+    // 3. Tablet Sync bridge hook
+    window.addEventListener("iqra:tabsync-touch", (e) => {
+      const detail = e.detail || {};
+      syncFingerCount = Number(detail.count || 0);
+      if (typeof detail.x === "number" && typeof detail.y === "number") {
+        syncPoint = { x: detail.x, y: detail.y };
+      }
+
+      if (!isLatchedErasing && syncFingerCount >= MIN_FINGERS_TO_TRIGGER) {
+        startLatchedErase();
+        stepLatchedErase();
+      } else if (isLatchedErasing && syncFingerCount > 0) {
+        stepLatchedErase();
+      } else if (isLatchedErasing && syncFingerCount === 0 && activeTouches.size === 0) {
+        stopLatchedErase();
+      }
+    });
   }
 
-  bindThreeFingerEvents();
+  bindEvents();
 
   window.IqraEraserTouch = {
-    isErasing: () => isMultiTouchErasing,
-    getTouchCount: () => activeTouches.size,
+    isErasing: () => isLatchedErasing,
+    getTouchCount: () => getEffectiveFingerCount(),
   };
 })(window);
