@@ -234,25 +234,28 @@
 // ==========================================
   // 00. TOP HEADER PROGRAM BRANDING & OFFICIAL LOADING OVERLAY
   // ==========================================
-  function injectProgramBrandInDocHeader() {
-    if (document.getElementById("iqraDocHeaderBrand")) return;
+function injectProgramBrandInDocHeader() {
     if (!docTitle || !docTitle.parentElement) return;
 
     const headerBar = docTitle.parentElement;
-    const brandLockup = document.createElement("div");
-    brandLockup.id = "iqraDocHeaderBrand";
+    let brandLockup = document.getElementById("iqraDocHeaderBrand");
+
+    if (!brandLockup) {
+      brandLockup = document.createElement("div");
+      brandLockup.id = "iqraDocHeaderBrand";
+      if (docTitle.nextSibling) {
+        headerBar.insertBefore(brandLockup, docTitle.nextSibling);
+      } else {
+        headerBar.appendChild(brandLockup);
+      }
+    }
+
     brandLockup.innerHTML = `
       <span class="iqra-brand-mark">IQ</span>
       <span class="iqra-brand-title">Iqra SmartClass</span>
       <span class="iqra-brand-divider"></span>
-      <span class="iqra-brand-tag">Suite</span>
+      <span class="iqra-brand-tag">PDF READER</span>
     `;
-
-    if (docTitle.nextSibling) {
-      headerBar.insertBefore(brandLockup, docTitle.nextSibling);
-    } else {
-      headerBar.appendChild(brandLockup);
-    }
   }
  function showDocLoadingOverlay(titleText = "Loading Document", subText = "Please wait...") {
     const hostEl = document.getElementById("documentPane") || docViewport || document.body;
@@ -418,6 +421,94 @@
     return `${pdfKey || "default_pdf"}::page_${pageNum}`;
   }
 
+const pdfPageVectorStrokes = new Map();
+
+  window.recordPdfVectorStroke = function (strokeObj) {
+    if (!currentPDF || !renderedPageNum || !strokeObj) return;
+    const key = getPageStoreKey(currentPdfKey, renderedPageNum);
+    if (!pdfPageVectorStrokes.has(key)) pdfPageVectorStrokes.set(key, []);
+    pdfPageVectorStrokes.get(key).push(strokeObj);
+  };
+
+  function redrawVectorStrokesSharp(penCanvas, hlCanvas, vectorList) {
+    if (!penCanvas || !Array.isArray(vectorList) || vectorList.length === 0) return false;
+    const w = penCanvas.width;
+    const h = penCanvas.height;
+    const penCtx = penCanvas.getContext("2d");
+    penCtx.clearRect(0, 0, w, h);
+    if (hlCanvas) {
+      hlCanvas.getContext("2d").clearRect(0, 0, hlCanvas.width, hlCanvas.height);
+    }
+
+    vectorList.forEach((st) => {
+      const pts = (st.pointsNorm || []).map((p) => ({ x: p.x * w, y: p.y * h }));
+      if (pts.length === 0) return;
+      const sizePx = Math.max(1, (st.sizeNorm || 0.004) * w);
+      const ctx = st.isHighlighter && hlCanvas ? hlCanvas.getContext("2d") : penCtx;
+      ctx.save();
+
+      if (
+        st.type === "calligraphy-en" ||
+        st.type === "calligraphy-ur" ||
+        st.type === "fast-en" ||
+        st.type === "fast-ur"
+      ) {
+        const isEn = st.type === "calligraphy-en" || st.type === "fast-en";
+        const angleRad = ((isEn ? 45 : -25) * Math.PI) / 180;
+        const ribbonW = isEn ? sizePx * 1.8 : sizePx * 2.2;
+        const halfW = ribbonW / 2;
+        const dx = Math.cos(angleRad) * halfW;
+        const dy = Math.sin(angleRad) * halfW;
+        ctx.fillStyle = st.color;
+        ctx.strokeStyle = st.color;
+        ctx.lineWidth = 0.6;
+        for (let i = 1; i < pts.length; i++) {
+          const p1 = pts[i - 1];
+          const p2 = pts[i];
+          ctx.beginPath();
+          ctx.moveTo(p1.x - dx, p1.y - dy);
+          ctx.lineTo(p1.x + dx, p1.y + dy);
+          ctx.lineTo(p2.x + dx, p2.y + dy);
+          ctx.lineTo(p2.x - dx, p2.y - dy);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else if (st.isHighlighter) {
+        const start = pts[0];
+        const end = pts[pts.length - 1];
+        ctx.strokeStyle = st.color;
+        ctx.lineWidth = Math.max(6, sizePx);
+        ctx.lineCap = "butt";
+        ctx.beginPath();
+        ctx.moveTo(start.x, start.y);
+        ctx.lineTo(end.x, end.y);
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = st.color;
+        ctx.lineWidth = st.type === "brush" ? sizePx * 1.8 : sizePx;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        if (pts.length === 1) {
+          ctx.lineTo(pts[0].x + 0.1, pts[0].y + 0.1);
+        } else {
+          for (let i = 1; i < pts.length - 1; i++) {
+            const mx = (pts[i].x + pts[i + 1].x) / 2;
+            const my = (pts[i].y + pts[i + 1].y) / 2;
+            ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+          }
+          const last = pts[pts.length - 1];
+          ctx.lineTo(last.x, last.y);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    });
+    return true;
+  }
+
   function saveCurrentPdfPageAnnotations() {
     if (!renderTarget || !currentPDF || !renderedPageNum) return;
 
@@ -428,6 +519,7 @@
       penWidth: 0,
       penHeight: 0,
       savedZoom: renderedZoom || 1.0,
+      vectorStrokes: pdfPageVectorStrokes.get(key) ? [...pdfPageVectorStrokes.get(key)] : [],
       mathLayers: [],
     };
 
@@ -511,12 +603,46 @@
 
     bindAutoSaveOnPenCanvas(penCanvas);
 
-    if (savedData && savedData.penDataUrl) {
+const pageVectors =
+      (savedData && savedData.vectorStrokes && savedData.vectorStrokes.length > 0
+        ? savedData.vectorStrokes
+        : pdfPageVectorStrokes.get(key)) || [];
+
+    let hlCanvasForVectors = null;
+    if (savedData && savedData.highlighterDataUrl) {
+      hlCanvasForVectors = renderTarget.querySelector(".pen-highlighter-canvas");
+      if (!hlCanvasForVectors) {
+        hlCanvasForVectors = document.createElement("canvas");
+        hlCanvasForVectors.className = "pen-highlighter-canvas";
+        hlCanvasForVectors.style.cssText = `position:absolute; top:0; left:0; width:${w}px; height:${h}px; z-index:44; pointer-events:none;`;
+        renderTarget.insertBefore(hlCanvasForVectors, penCanvas);
+      }
+      hlCanvasForVectors.width = w;
+      hlCanvasForVectors.height = h;
+    }
+
+    if (pageVectors.length > 0) {
+      redrawVectorStrokesSharp(penCanvas, hlCanvasForVectors, pageVectors);
+      setTimeout(() => {
+        try {
+          if (savedData && penCanvas.width > 0 && penCanvas.height > 0) {
+            savedData.penDataUrl = penCanvas.toDataURL("image/png");
+            savedData.penWidth = penCanvas.width;
+            savedData.penHeight = penCanvas.height;
+            savedData.savedZoom = currentZoom;
+          }
+        } catch (err) {}
+      }, 30);
+    } else if (savedData && savedData.penDataUrl) {
       const img = new Image();
       img.onload = () => {
         const ctx = penCanvas.getContext("2d");
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
         ctx.clearRect(0, 0, penCanvas.width, penCanvas.height);
         ctx.drawImage(img, 0, 0, penCanvas.width, penCanvas.height);
+        ctx.restore();
       };
       img.src = savedData.penDataUrl;
     }
@@ -676,13 +802,15 @@
   // ==========================================
   // 1. FILE PLAYLIST & SIDEBAR VISIBILITY
   // ==========================================
+let isDocumentMinimizedToTray = false;
+
   function syncSidebarVisibility() {
     const sidebar = document.getElementById("sidebar");
     if (!sidebar) return;
 
-    if (uploadedFiles.length === 0) {
+    if (uploadedFiles.length === 0 || isDocumentMinimizedToTray) {
       sidebar.classList.add("collapsed", "hidden");
-      sidebar.style.display = "none";
+      sidebar.style.setProperty("display", "none", "important");
     } else {
       sidebar.classList.remove("hidden", "collapsed");
       sidebar.style.removeProperty("display");
@@ -1407,7 +1535,9 @@
           } catch (err) {
             preTouchPenSnapshot = null;
           }
-        } else if (e.touches.length === 2) {
+} else if (e.touches.length >= 2) {
+          saveCurrentPdfPageAnnotations();
+
           isPinching = true;
           pinchStartDist = Math.hypot(
             e.touches[1].clientX - e.touches[0].clientX,
@@ -1423,6 +1553,7 @@
           if (penCanvas && preTouchPenSnapshot) {
             try {
               penCanvas.getContext("2d").putImageData(preTouchPenSnapshot, 0, 0);
+              saveCurrentPdfPageAnnotations();
             } catch (err) {}
             preTouchPenSnapshot = null;
           }
@@ -1730,10 +1861,14 @@
       }
     }
 
-    function makeDocumentActive(asFullscreen = false) {
+function makeDocumentActive(asFullscreen = false) {
       if (!docPane) return;
 
+      isDocumentMinimizedToTray = false;
       if (bubble) bubble.classList.add("hidden");
+      if (typeof syncSidebarVisibility === "function") {
+        syncSidebarVisibility();
+      }
 
       docPane.classList.remove("pdf-genie-minimizing", "pdf-genie-restoring");
       docPane.style.removeProperty("pointer-events");
@@ -1824,9 +1959,16 @@
         }
         syncCanvasLayout();
 
-        setTimeout(() => {
+setTimeout(() => {
+          isDocumentMinimizedToTray = true;
           docPane.style.setProperty("display", "none", "important");
           docPane.classList.remove("pdf-genie-minimizing");
+
+          const sidebarEl = document.getElementById("sidebar");
+          if (sidebarEl) {
+            sidebarEl.classList.add("collapsed", "hidden");
+            sidebarEl.style.setProperty("display", "none", "important");
+          }
 
           if (bubble) {
             bubble.classList.remove("hidden");

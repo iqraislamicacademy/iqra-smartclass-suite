@@ -1192,7 +1192,8 @@ if (typeof brushColor !== "undefined" && brushColor) {
       }
       SurfaceHistory.pushBeforeStroke(canvas);
 
-      const startPt = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+const startPt = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      canvas._iqraActiveStrokePts = [startPt];
 
       if (isFastPenType(PenState.type)) {
         baseSnapshot = null;
@@ -1266,11 +1267,11 @@ if (typeof brushColor !== "undefined" && brushColor) {
           ctx.lineTo(rawPt.x, rawPt.y);
           ctx.stroke();
         }
-        ctx.restore();
+ctx.restore();
+        if (canvas._iqraActiveStrokePts) canvas._iqraActiveStrokePts.push(rawPt);
         lastFastPt = rawPt;
         return;
       }
-
       // STABILIZED PENS & INDEPENDENT HIGHLIGHTER
       const added = stabilizer.push(rawPt);
       if (!added && PenState.type !== "highlighter") return;
@@ -1330,11 +1331,40 @@ if (typeof brushColor !== "undefined" && brushColor) {
       ctx.restore();
     });
 
-    const stopDrawing = (e) => {
+const stopDrawing = (e) => {
       if (!drawing) return;
       if (e && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
       drawing = false;
       activePointerId = null;
+
+      // Zoom par sharp re-render ke liye vector stroke record karein
+      if (
+        canvas.width > 0 &&
+        canvas.height > 0 &&
+        typeof window.recordPdfVectorStroke === "function"
+      ) {
+        const isHl = PenState.type === "highlighter";
+        const ptsToSave =
+          stabilizer.points && stabilizer.points.length > 0
+            ? stabilizer.getUltraSmoothPoints()
+            : canvas._iqraActiveStrokePts || [];
+
+        if (ptsToSave.length > 0) {
+          window.recordPdfVectorStroke({
+            type: PenState.type,
+            color: isHl ? hexToRgba(HighlighterState.color, HighlighterState.opacity) : PenState.color,
+            sizeNorm:
+              (isHl ? Math.max(6, HighlighterState.size) : PenState.size) / canvas.width,
+            isHighlighter: isHl,
+            pointsNorm: ptsToSave.map((p) => ({
+              x: p.x / canvas.width,
+              y: p.y / canvas.height,
+            })),
+          });
+        }
+      }
+      canvas._iqraActiveStrokePts = [];
+
       stabilizer.points = [];
       baseSnapshot = null;
       lastFastPt = null;
@@ -1345,7 +1375,6 @@ if (typeof brushColor !== "undefined" && brushColor) {
         canvas.releasePointerCapture(e.pointerId);
       } catch (err) {}
     };
-
     canvas.addEventListener("pointerup", stopDrawing);
     canvas.addEventListener("pointercancel", stopDrawing);
   }
