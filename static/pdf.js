@@ -423,11 +423,85 @@ function injectProgramBrandInDocHeader() {
 
 const pdfPageVectorStrokes = new Map();
 
-  window.recordPdfVectorStroke = function (strokeObj) {
+window.recordPdfVectorStroke = function (strokeObj) {
     if (!currentPDF || !renderedPageNum || !strokeObj) return;
     const key = getPageStoreKey(currentPdfKey, renderedPageNum);
     if (!pdfPageVectorStrokes.has(key)) pdfPageVectorStrokes.set(key, []);
     pdfPageVectorStrokes.get(key).push(strokeObj);
+  };
+
+  window.erasePdfVectorAtPoint = function (penCanvas, clientX, clientY, radiusPx) {
+    if (!currentPDF || !renderedPageNum || !penCanvas) return false;
+    const rect = penCanvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+
+    const px = clientX - rect.left;
+    const py = clientY - rect.top;
+    if (
+      px < -radiusPx ||
+      px > rect.width + radiusPx ||
+      py < -radiusPx ||
+      py > rect.height + radiusPx
+    ) {
+      return false;
+    }
+
+    const key = getPageStoreKey(currentPdfKey, renderedPageNum);
+    const list = pdfPageVectorStrokes.get(key);
+    if (!Array.isArray(list) || list.length === 0) return false;
+
+    const w = penCanvas.width || rect.width;
+    const h = penCanvas.height || rect.height;
+    const nx = px / rect.width;
+    const ny = py / rect.height;
+    const rNormX = radiusPx / rect.width;
+    const rNormY = radiusPx / rect.height;
+
+    let changed = false;
+    const nextList = [];
+
+    for (let s = 0; s < list.length; s++) {
+      const st = list[s];
+      const pts = st.pointsNorm || [];
+      if (pts.length === 0) continue;
+
+      // Stroke ke jo points eraser radius ke andar aayein, unhein split/filter karein
+      let currentSeg = [];
+      for (let i = 0; i < pts.length; i++) {
+        const pt = pts[i];
+        const dx = (pt.x - nx) / Math.max(0.0001, rNormX);
+        const dy = (pt.y - ny) / Math.max(0.0001, rNormY);
+        const hit = Math.hypot(dx, dy) <= 1.05;
+        if (hit) {
+          changed = true;
+          if (currentSeg.length >= 2) {
+            nextList.push({ ...st, pointsNorm: currentSeg });
+          }
+          currentSeg = [];
+        } else {
+          currentSeg.push(pt);
+        }
+      }
+      if (currentSeg.length >= 2) {
+        nextList.push({ ...st, pointsNorm: currentSeg });
+      }
+    }
+
+    if (changed) {
+      pdfPageVectorStrokes.set(key, nextList);
+      const savedData = pdfPageDrawingsMemory.get(key);
+      if (savedData) {
+        savedData.vectorStrokes = [...nextList];
+        try {
+          if (w > 0 && h > 0) {
+            savedData.penDataUrl = penCanvas.toDataURL("image/png");
+            savedData.penWidth = w;
+            savedData.penHeight = h;
+          }
+        } catch (err) {}
+      }
+    }
+    return changed;
   };
 
   function redrawVectorStrokesSharp(penCanvas, hlCanvas, vectorList) {
@@ -804,17 +878,56 @@ const pageVectors =
   // ==========================================
 let isDocumentMinimizedToTray = false;
 
-  function syncSidebarVisibility() {
+  function animateSidebarOpen(sidebar) {
+    if (!sidebar) return;
+    sidebar.classList.remove("hidden", "collapsed", "pdf-genie-minimizing");
+    sidebar.style.setProperty("display", "flex", "important");
+    sidebar.style.setProperty("width", "190px", "important");
+    sidebar.style.setProperty("min-width", "180px", "important");
+    sidebar.style.setProperty("opacity", "1", "important");
+    sidebar.classList.remove("pdf-genie-restoring");
+    void sidebar.offsetWidth;
+    sidebar.classList.add("pdf-genie-restoring");
+    setTimeout(() => {
+      sidebar.classList.remove("pdf-genie-restoring");
+    }, 350);
+  }
+
+  function animateSidebarClose(sidebar, onComplete) {
+    if (!sidebar) {
+      if (typeof onComplete === "function") onComplete();
+      return;
+    }
+    const isVisible =
+      window.getComputedStyle(sidebar).display !== "none" &&
+      !sidebar.classList.contains("hidden") &&
+      !sidebar.classList.contains("collapsed");
+
+    if (!isVisible) {
+      sidebar.classList.add("collapsed", "hidden");
+      sidebar.style.setProperty("display", "none", "important");
+      if (typeof onComplete === "function") onComplete();
+      return;
+    }
+
+    sidebar.classList.remove("pdf-genie-restoring");
+    sidebar.classList.add("pdf-genie-minimizing");
+    setTimeout(() => {
+      sidebar.classList.remove("pdf-genie-minimizing");
+      sidebar.classList.add("collapsed", "hidden");
+      sidebar.style.setProperty("display", "none", "important");
+      if (typeof onComplete === "function") onComplete();
+    }, 280);
+  }
+
+function syncSidebarVisibility() {
     const sidebar = document.getElementById("sidebar");
     if (!sidebar) return;
 
     if (uploadedFiles.length === 0 || isDocumentMinimizedToTray) {
-      sidebar.classList.add("collapsed", "hidden");
-      sidebar.style.setProperty("display", "none", "important");
+      animateSidebarClose(sidebar);
     } else {
-      sidebar.classList.remove("hidden", "collapsed");
-      sidebar.style.removeProperty("display");
-      sidebar.style.display = "flex";
+      animateSidebarOpen(sidebar);
     }
 
     if (typeof window.resizeCanvas === "function") {
@@ -1041,7 +1154,12 @@ let isDocumentMinimizedToTray = false;
     syncSidebarVisibility();
     applyDocumentLayoutMode(targetMode);
 
-    if (docTitle) docTitle.innerHTML = '<i class="fa-solid fa-file"></i> ' + file.name;
+    if (docTitle) {
+      const isPdf = ext === "pdf";
+      docTitle.innerHTML = isPdf
+        ? '<span class="iqra-pdf-title-badge"><i class="fa-solid fa-file-pdf"></i> PDF</span> ' + file.name
+        : '<i class="fa-solid fa-file"></i> ' + file.name;
+    }
   if (dropZone) {
       dropZone.classList.add("hidden");
       dropZone.style.display = "none";
@@ -1866,9 +1984,6 @@ function makeDocumentActive(asFullscreen = false) {
 
       isDocumentMinimizedToTray = false;
       if (bubble) bubble.classList.add("hidden");
-      if (typeof syncSidebarVisibility === "function") {
-        syncSidebarVisibility();
-      }
 
       docPane.classList.remove("pdf-genie-minimizing", "pdf-genie-restoring");
       docPane.style.removeProperty("pointer-events");
@@ -1959,13 +2074,22 @@ function makeDocumentActive(asFullscreen = false) {
         }
         syncCanvasLayout();
 
-setTimeout(() => {
+const sidebarEl = document.getElementById("sidebar");
+        if (sidebarEl) {
+          sidebarEl.classList.remove("pdf-genie-restoring");
+          sidebarEl.classList.remove("hidden", "collapsed");
+          sidebarEl.style.setProperty("display", "flex", "important");
+          void sidebarEl.offsetWidth;
+          sidebarEl.classList.add("pdf-genie-minimizing");
+        }
+
+        setTimeout(() => {
           isDocumentMinimizedToTray = true;
           docPane.style.setProperty("display", "none", "important");
           docPane.classList.remove("pdf-genie-minimizing");
 
-          const sidebarEl = document.getElementById("sidebar");
           if (sidebarEl) {
+            sidebarEl.classList.remove("pdf-genie-minimizing");
             sidebarEl.classList.add("collapsed", "hidden");
             sidebarEl.style.setProperty("display", "none", "important");
           }
@@ -1979,19 +2103,42 @@ setTimeout(() => {
       true
     );
 
-    if (bubble) {
+if (bubble) {
       bubble.addEventListener("click", function (e) {
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
 
+        const sidebarEl = document.getElementById("sidebar");
+        if (sidebarEl && uploadedFiles.length > 0) {
+          sidebarEl.classList.remove("hidden", "collapsed", "pdf-genie-minimizing");
+          sidebarEl.style.setProperty("display", "flex", "important");
+          sidebarEl.style.setProperty("opacity", "0", "important");
+        }
+
         makeDocumentActive(wasExplicitlyFullscreen);
 
-        docPane.classList.add("pdf-genie-restoring");
+        requestAnimationFrame(() => {
+          docPane.classList.remove("pdf-genie-restoring");
+          void docPane.offsetWidth;
+          docPane.classList.add("pdf-genie-restoring");
+
+          if (sidebarEl && uploadedFiles.length > 0) {
+            sidebarEl.style.removeProperty("opacity");
+            sidebarEl.classList.remove("pdf-genie-restoring");
+            void sidebarEl.offsetWidth;
+            sidebarEl.classList.add("pdf-genie-restoring");
+          }
+        });
+
         setTimeout(() => {
           docPane.classList.remove("pdf-genie-restoring");
+          if (sidebarEl) {
+            sidebarEl.classList.remove("pdf-genie-restoring");
+            sidebarEl.style.removeProperty("opacity");
+          }
           syncCanvasLayout();
-        }, 280);
+        }, 350);
       });
     }
 

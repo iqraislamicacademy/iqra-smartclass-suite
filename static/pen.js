@@ -1141,8 +1141,9 @@ if (typeof brushColor !== "undefined" && brushColor) {
       }
     }
 
-    canvas.addEventListener("pointerdown", (e) => {
+canvas.addEventListener("pointerdown", (e) => {
       if (!PenState.isActive) return;
+      if (window.__iqraMultiTouchEraserActive) return;
 
       const isActivePenModeOn = Boolean(
         window.SmartEraserEngine && window.SmartEraserEngine.fingerEraserEnabled

@@ -3335,12 +3335,69 @@ div[class*="zoom"] button,
   width: 245px !important;
 }
 /* ==========================================================================
-   PDF TOP BAR MATCHING COLOR & "PDF READER" HEADER BADGE
+   SAME PROFESSIONAL HEADER COLOR + CLASS FILES GENIE ANIMATION
    ========================================================================== */
+aside#sidebar,
+#sidebar {
+  margin: 0 !important;
+  padding: 0 !important;
+  top: 0 !important;
+  left: 0 !important;
+  transform-origin: bottom left !important;
+}
+
+aside#sidebar.pdf-genie-minimizing,
+#sidebar.pdf-genie-minimizing {
+  animation: liquidGenieMinimize 0.28s cubic-bezier(0.45, 0, 0.15, 1) forwards !important;
+  pointer-events: none !important;
+}
+
+aside#sidebar.pdf-genie-restoring,
+#sidebar.pdf-genie-restoring {
+  animation: liquidGenieRestore 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+}
+
+/* Donon pattiyon ka ek hi sober, professional slate-indigo theme */
+aside#sidebar > .sidebar-header,
+#sidebar > .sidebar-header,
 #documentPane .pane-header {
-  background: linear-gradient(90deg, #0f172a 0%, #1e3a8a 100%) !important;
-  border-bottom: 1px solid #1d4ed8 !important;
+  width: 100% !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  max-height: 38px !important;
+  margin: 0 !important;
+  padding: 0 12px !important;
+  display: flex !important;
+  align-items: center !important;
+  background: linear-gradient(90deg, #162032 0%, #1e293b 55%, #24344d 100%) !important;
+  border-bottom: 1px solid #334155 !important;
+  border-radius: 0 !important;
   color: #f8fafc !important;
+  box-sizing: border-box !important;
+}
+
+aside#sidebar > .sidebar-header,
+#sidebar > .sidebar-header {
+  justify-content: flex-start !important;
+  border-right: 1px solid #334155 !important;
+}
+
+aside#sidebar > .sidebar-header h3,
+#sidebar > .sidebar-header h3 {
+  margin: 0 !important;
+  padding: 0 !important;
+  color: #f8fafc !important;
+  font-size: 0.82rem !important;
+  font-weight: 600 !important;
+  line-height: 38px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+}
+
+aside#sidebar > .sidebar-header i,
+#sidebar > .sidebar-header i {
+  color: #38bdf8 !important;
 }
 
 #documentPane .pane-header #docTitle,
@@ -3349,12 +3406,12 @@ div[class*="zoom"] button,
 }
 
 #documentPane .pane-header .btn-sm {
-  background: rgba(255, 255, 255, 0.12) !important;
-  border-color: rgba(255, 255, 255, 0.25) !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(148, 163, 184, 0.35) !important;
 }
 
 #documentPane .pane-header .btn-sm:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.24) !important;
+  background: rgba(255, 255, 255, 0.18) !important;
 }
 
 #iqraDocHeaderBrand .iqra-brand-mark {
@@ -3363,50 +3420,140 @@ div[class*="zoom"] button,
 }
 
 #iqraDocHeaderBrand .iqra-brand-title {
-  color: #ffffff !important;
+  color: #f8fafc !important;
 }
 
 #iqraDocHeaderBrand .iqra-brand-divider {
-  background: rgba(255, 255, 255, 0.3) !important;
+  background: rgba(148, 163, 184, 0.4) !important;
 }
 
 #iqraDocHeaderBrand .iqra-brand-tag {
-  background: rgba(56, 189, 248, 0.2) !important;
-  color: #bae6fd !important;
-  padding: 2px 7px !important;
+  background: rgba(56, 189, 248, 0.14) !important;
+  color: #7dd3fc !important;
+  padding: 2px 8px !important;
   border-radius: 999px !important;
-  border: 1px solid rgba(125, 211, 252, 0.45) !important;
+  border: 1px solid rgba(56, 189, 248, 0.35) !important;
 }
 
 /* ==========================================================================
-   CLASS FILES SIDEBAR HEADER - MATCHING SLATE-BLUE SHADE (DISTINCT FROM PDF BAR)
+   SAME PROFESSIONAL HEADER COLOR + PDF ICON BADGE + SIDEBAR GENIE MOTION
    ========================================================================== */
+aside#sidebar,
+#sidebar {
+  margin: 0 !important;
+  padding: 0 !important;
+  top: 0 !important;
+  left: 0 !important;
+  transform-origin: bottom left !important;
+}
+
+aside#sidebar.pdf-genie-minimizing,
+#sidebar.pdf-genie-minimizing {
+  transform-origin: bottom left !important;
+  animation: liquidGenieMinimize 0.28s cubic-bezier(0.45, 0, 0.15, 1) forwards !important;
+  pointer-events: none !important;
+}
+
+aside#sidebar.pdf-genie-restoring,
+#sidebar.pdf-genie-restoring {
+  transform-origin: bottom left !important;
+  animation: liquidGenieRestore 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+}
+
+/* Donon pattiyon ka 100% ek hi sober, professional slate color */
 aside#sidebar > .sidebar-header,
 #sidebar > .sidebar-header,
-div.sidebar-header {
+#documentPane .pane-header {
   height: 38px !important;
   min-height: 38px !important;
+  max-height: 38px !important;
+  margin: 0 !important;
+  padding: 0 12px !important;
   display: flex !important;
   align-items: center !important;
-  background: linear-gradient(90deg, #172554 0%, #1d4ed8 100%) !important;
-  border-bottom: 1px solid #3b82f6 !important;
-  color: #ffffff !important;
-  padding: 0 12px !important;
+  background: linear-gradient(90deg, #1e293b 0%, #0f172a 100%) !important;
+  border-bottom: 1px solid #334155 !important;
+  border-radius: 0 !important;
+  color: #f8fafc !important;
+  box-sizing: border-box !important;
+}
+
+aside#sidebar > .sidebar-header,
+#sidebar > .sidebar-header {
+  width: 100% !important;
+  justify-content: flex-start !important;
+  border-right: 1px solid #334155 !important;
 }
 
 aside#sidebar > .sidebar-header h3,
-#sidebar > .sidebar-header h3,
-div.sidebar-header h3 {
-  color: #ffffff !important;
+#sidebar > .sidebar-header h3 {
+  margin: 0 !important;
+  padding: 0 !important;
+  color: #f8fafc !important;
   font-size: 0.82rem !important;
   font-weight: 600 !important;
+  line-height: 38px !important;
   display: flex !important;
   align-items: center !important;
   gap: 7px !important;
 }
 
 aside#sidebar > .sidebar-header i,
-#sidebar > .sidebar-header i,
-div.sidebar-header i {
-  color: #93c5fd !important;
+#sidebar > .sidebar-header i {
+  color: #38bdf8 !important;
+}
+
+#documentPane .pane-header #docTitle,
+#documentPane .pane-header .btn-sm {
+  color: #f8fafc !important;
+}
+
+#documentPane .pane-header #docTitle {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+}
+
+.iqra-pdf-title-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  background: #dc2626 !important;
+  color: #ffffff !important;
+  font-size: 0.68rem !important;
+  font-weight: 700 !important;
+  padding: 2px 6px !important;
+  border-radius: 4px !important;
+  letter-spacing: 0.4px !important;
+  line-height: 1.1 !important;
+}
+
+#documentPane .pane-header .btn-sm {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(148, 163, 184, 0.35) !important;
+}
+
+#documentPane .pane-header .btn-sm:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18) !important;
+}
+
+#iqraDocHeaderBrand .iqra-brand-mark {
+  background: #0284c7 !important;
+  color: #ffffff !important;
+}
+
+#iqraDocHeaderBrand .iqra-brand-title {
+  color: #f8fafc !important;
+}
+
+#iqraDocHeaderBrand .iqra-brand-divider {
+  background: rgba(148, 163, 184, 0.4) !important;
+}
+
+#iqraDocHeaderBrand .iqra-brand-tag {
+  background: rgba(56, 189, 248, 0.14) !important;
+  color: #7dd3fc !important;
+  padding: 2px 8px !important;
+  border-radius: 999px !important;
+  border: 1px solid rgba(56, 189, 248, 0.35) !important;
 }

@@ -257,7 +257,14 @@
         ctx.stroke();
       }
       ctx.restore();
-      fallbackLastSurfacePts.set(s.canvas, { x, y });
+fallbackLastSurfacePts.set(s.canvas, { x, y });
+      if (
+        s.canvas.classList &&
+        s.canvas.classList.contains("pen-surface-canvas") &&
+        typeof window.erasePdfVectorAtPoint === "function"
+      ) {
+        window.erasePdfVectorAtPoint(s.canvas, clientX, clientY, screenRadius);
+      }
       modified = true;
     }
 
@@ -276,9 +283,10 @@
     fc.discardActiveObject();
   }
 
-  function startLatchedErase() {
+function startLatchedErase() {
     if (isLatchedErasing) return;
     isLatchedErasing = true;
+    window.__iqraMultiTouchEraserActive = true;
     eraseGestureModified = false;
 
     const fc = getFc();
@@ -324,9 +332,10 @@
     }
   }
 
-  function stopLatchedErase() {
+function stopLatchedErase() {
     if (!isLatchedErasing) return;
     isLatchedErasing = false;
+    window.__iqraMultiTouchEraserActive = false;
     lastEraseClientPt = null;
     hideRing();
 

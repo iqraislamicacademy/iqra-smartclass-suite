@@ -708,7 +708,14 @@ this.cachedSurfaceCanvases = [];
         }
         ctx.restore();
 
-        this.lastSurfacePts.set(entry.canvas, { x, y });
+this.lastSurfacePts.set(entry.canvas, { x, y });
+        if (
+          entry.canvas.classList &&
+          entry.canvas.classList.contains("pen-surface-canvas") &&
+          typeof window.erasePdfVectorAtPoint === "function"
+        ) {
+          window.erasePdfVectorAtPoint(entry.canvas, clientX, clientY, screenRadius);
+        }
         modified = true;
       }
 
