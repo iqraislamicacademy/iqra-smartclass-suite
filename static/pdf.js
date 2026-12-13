@@ -23,12 +23,31 @@
     style.id = "iqra-pdf-flip-styles";
     style.textContent = `
       /* Block + inline-block prevents flex-center top/left clipping when zoomed > 100% */
-      #docViewport {
+#docViewport {
         display: block !important;
         overflow: auto !important;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: auto;
+        scrollbar-color: #64748b #e2e8f0;
         text-align: center !important;
         padding: 12px !important;
         position: relative !important;
+      }
+      #docViewport::-webkit-scrollbar {
+        width: 14px;
+        height: 14px;
+      }
+      #docViewport::-webkit-scrollbar-track {
+        background: #e2e8f0;
+        border-radius: 6px;
+      }
+      #docViewport::-webkit-scrollbar-thumb {
+        background: #64748b;
+        border-radius: 6px;
+        border: 2px solid #e2e8f0;
+      }
+      #docViewport::-webkit-scrollbar-thumb:hover {
+        background: #475569;
       }
       #docContainer {
         display: inline-block !important;
@@ -1284,18 +1303,22 @@ function syncSidebarVisibility() {
 
     const oldHoldFx = outgoingSnap ? mountDepthSheet(outgoingSnap, 98) : null;
 
-    const page = await currentPDF.getPage(pageNum);
+const page = await currentPDF.getPage(pageNum);
     const viewport = page.getViewport({ scale: currentZoom });
 
     const w = Math.max(1, Math.round(viewport.width));
     const h = Math.max(1, Math.round(viewport.height));
 
+const dpr = Math.min(2.5, Math.max(window.devicePixelRatio || 1, 1.5));
+    const hiResViewport = page.getViewport({ scale: currentZoom * dpr });
+
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d", { alpha: false });
-    canvas.width = w;
-    canvas.height = h;
+    canvas.width = Math.max(1, Math.round(hiResViewport.width));
+    canvas.height = Math.max(1, Math.round(hiResViewport.height));
     canvas.style.display = "block";
-
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${h}px`;
     if (docContainer) {
       docContainer.style.setProperty("width", `${w}px`, "important");
       docContainer.style.setProperty("height", `${h}px`, "important");
@@ -1305,7 +1328,7 @@ function syncSidebarVisibility() {
     renderTarget.style.setProperty("height", `${h}px`, "important");
 
     renderTarget.appendChild(canvas);
-    await page.render({ canvasContext: ctx, viewport }).promise;
+    await page.render({ canvasContext: ctx, viewport: hiResViewport }).promise;
 
     renderedPageNum = pageNum;
     renderedZoom = currentZoom;
@@ -2322,4 +2345,64 @@ if (bubble) {
       }
     } catch (err) {}
   }, 400);
+  document.addEventListener(
+    "click",
+    (e) => {
+      const sbToggle = e.target.closest(
+        "#btnToggleSidebar, #toggleSidebarBtn, #btnSidebarToggle, [data-action='toggle-sidebar'], [title*='Sidebar' i], [title*='Class Files' i], .btn-toggle-sidebar"
+      );
+      if (!sbToggle) return;
+      if (sbToggle.closest("#filePlaylist") || sbToggle.closest(".file-item")) return;
+
+      const sidebar = document.getElementById("sidebar");
+      if (!sidebar) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+
+      const isCurrentlyOpen =
+        window.getComputedStyle(sidebar).display !== "none" &&
+        !sidebar.classList.contains("collapsed") &&
+        !sidebar.classList.contains("hidden");
+
+      if (isCurrentlyOpen) {
+        animateSidebarClose(sidebar, () => {
+          if (typeof window.resizeCanvas === "function") window.resizeCanvas();
+        });
+      } else {
+        animateSidebarOpen(sidebar);
+        if (typeof window.resizeCanvas === "function") {
+          setTimeout(window.resizeCanvas, 80);
+        }
+      }
+    },
+    true
+  );
+  const btnToggleSidebar = document.getElementById("btnToggleSidebar");
+  if (btnToggleSidebar) {
+    btnToggleSidebar.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+
+      const sidebar = document.getElementById("sidebar");
+      if (!sidebar) return;
+
+      const isOpen =
+        window.getComputedStyle(sidebar).display !== "none" &&
+        !sidebar.classList.contains("collapsed") &&
+        !sidebar.classList.contains("hidden");
+
+      if (isOpen) {
+        animateSidebarClose(sidebar, () => {
+          if (typeof window.resizeCanvas === "function") window.resizeCanvas();
+        });
+      } else {
+        animateSidebarOpen(sidebar);
+        if (typeof window.resizeCanvas === "function") {
+          setTimeout(window.resizeCanvas, 80);
+        }
+      }
+    });
+  }
 })(window);
