@@ -6,8 +6,10 @@
   let zoomLevel = 1;
   let panX = 0;
   let panY = 0;
+  let isMinimizedToToggle = false;
+  let stateVersion = 0;
+  let zoomRafId = null;
 
-  // Touch pinch & 2-finger pan state
   let isPinching = false;
   let pinchStartDist = 0;
   let pinchStartZoom = 1;
@@ -16,20 +18,10 @@
   let mousePanLast = null;
   let isSpaceDown = false;
 
-  // Dock drag state (Mouse + Touch)
-  let isDockPointerDown = false;
-  let isDockDragging = false;
-  let dockDragMoved = false;
-  let activeDockPointerId = null;
-  let dockStartX = 0;
-  let dockStartY = 0;
-  let dockOrigLeft = 0;
-  let dockOrigTop = 0;
-  let dockRafId = null;
-  let pendingDockLeft = null;
-  let pendingDockTop = null;
-
   window.__iqraTwoFingerGesture = false;
+  window.__iqraBoardZoom = 1;
+  window.__iqraBoardPanX = 0;
+  window.__iqraBoardPanY = 0;
 
   function getFabricCanvas() {
     return (
@@ -51,36 +43,74 @@
     return all[all.length - 1];
   }
 
-  function getMathElements() {
-    const selectors = [
-      "canvas.math-canvas",
-      "#mathCanvas",
-      "#mathConstructionCanvas",
-      ".math-layer",
-      ".math-overlay",
-      "#mathOverlay",
-      ".math-svg-layer",
-    ];
-    const found = new Set();
-    selectors.forEach((sel) => {
-      document.querySelectorAll(sel).forEach((el) => found.add(el));
-    });
-    return Array.from(found);
+  function getBoardHost() {
+    return (
+      document.getElementById("canvasWrapper") ||
+      document.getElementById("whiteboardPane") ||
+      document.body
+    );
   }
 
-  function getImageOverlayElements() {
-    const selectors = [
-      ".board-image-layer",
-      ".image-board-layer",
-      ".inserted-images-layer",
-      "#boardImageLayer",
-      ".board-media-overlay",
-    ];
-    const found = new Set();
-    selectors.forEach((sel) => {
-      document.querySelectorAll(sel).forEach((el) => found.add(el));
+  // Sabhi Images (.wb-image-item) aur Math/Measurement SVG layers (Ruler, SetSquare, Length, Midpoint, Angle, Parallel, Compass, Divider, Perpendicular, Protractor)
+  function getPageDynamicNodes() {
+    const host = getBoardHost();
+    const nodes = [];
+    const selector = [
+      ".wb-image-item",
+      ".geom-ruler-drawn-line",
+      ".geom-setsquare-drawn-polyline",
+      ".geom-measure-svg-layer",
+      ".geom-compass-drawn-arc",
+      ".geom-angle-bisector-svg",
+      ".geom-parallel-construction-svg",
+      ".geom-divider-punched-marks",
+      ".geom-perpendicular-svg",
+      ".geom-protractor-drawn-angle",
+    ].join(", ");
+
+    document.querySelectorAll(selector).forEach((el) => {
+      if (el.closest("#iqraBoardPageDock") || el.closest("#floatingDock")) return;
+      nodes.push(el);
     });
-    return Array.from(found);
+
+    if (host && host !== document.body) {
+      host.querySelectorAll(selector).forEach((el) => {
+        if (!nodes.includes(el)) nodes.push(el);
+      });
+    }
+    return nodes;
+  }
+
+  function captureDynamicNodesSnapshot() {
+    return getPageDynamicNodes().map((el) => {
+      const clone = el.cloneNode(true);
+      return {
+        outerHTML: clone.outerHTML,
+      };
+    });
+  }
+
+  function restoreDynamicNodesSnapshot(snapList, expectedIndex, expectedVersion) {
+    if (currentIndex !== expectedIndex || stateVersion !== expectedVersion) return;
+
+    getPageDynamicNodes().forEach((el) => el.remove());
+
+    if (!Array.isArray(snapList) || snapList.length === 0) return;
+    const host = getBoardHost();
+    if (!host) return;
+
+    snapList.forEach((item) => {
+      if (!item || !item.outerHTML) return;
+      const temp = document.createElement("div");
+      temp.innerHTML = item.outerHTML.trim();
+      const restored = temp.firstElementChild;
+      if (!restored) return;
+
+      if (restored.classList && restored.classList.contains("wb-image-item")) {
+        restored.classList.remove("active-selected");
+      }
+      host.appendChild(restored);
+    });
   }
 
   function cloneData(obj) {
@@ -146,55 +176,7 @@
     }
   }
 
-  function captureLayerSnapshot(elements) {
-    return elements.map((el, idx) => {
-      const key = el.id || `layer_${idx}`;
-      if (el.tagName === "CANVAS") {
-        let dataUrl = null;
-        if (el.width > 0 && el.height > 0) {
-          try {
-            dataUrl = el.toDataURL("image/png");
-          } catch (err) {}
-        }
-        return { key, kind: "canvas", dataUrl };
-      }
-      return { key, kind: "html", html: el.innerHTML };
-    });
-  }
-
-  function applyLayerSnapshot(elements, snapList) {
-    elements.forEach((el, idx) => {
-      const key = el.id || `layer_${idx}`;
-      const item =
-        Array.isArray(snapList) &&
-        (snapList.find((s) => s.key === key) || snapList[idx]);
-
-      if (el.tagName === "CANVAS") {
-        const ctx = el.getContext("2d");
-        if (!ctx) return;
-        ctx.save();
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.clearRect(0, 0, el.width, el.height);
-        ctx.restore();
-
-        if (item && item.dataUrl) {
-          const img = new Image();
-          img.onload = () => {
-            ctx.save();
-            ctx.setTransform(1, 0, 0, 1, 0, 0);
-            ctx.clearRect(0, 0, el.width, el.height);
-            ctx.drawImage(img, 0, 0, el.width, el.height);
-            ctx.restore();
-          };
-          img.src = item.dataUrl;
-        }
-      } else {
-        el.innerHTML = item && typeof item.html === "string" ? item.html : "";
-      }
-    });
-  }
-
-  function redrawPenDataUrl(penCanvas, dataUrl) {
+  function redrawPenDataUrl(penCanvas, dataUrl, expectedIndex, expectedVersion) {
     if (!penCanvas) return;
     const ctx = penCanvas.getContext("2d");
     if (!ctx) return;
@@ -207,6 +189,7 @@
     if (!dataUrl) return;
     const img = new Image();
     img.onload = () => {
+      if (currentIndex !== expectedIndex || stateVersion !== expectedVersion) return;
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, penCanvas.width, penCanvas.height);
@@ -218,8 +201,9 @@
     img.src = dataUrl;
   }
 
-  function applyZoomAndPan() {
-    zoomLevel = Math.max(0.5, Math.min(4.0, zoomLevel));
+function flushZoomTransform() {
+    zoomRafId = null;
+    zoomLevel = Math.max(0.1, Math.min(4.0, zoomLevel));
     const isDefaultView =
       Math.abs(zoomLevel - 1) < 0.005 && Math.abs(panX) < 0.5 && Math.abs(panY) < 0.5;
 
@@ -229,37 +213,97 @@
       panY = 0;
     }
 
-    const targets = new Set();
+    window.__iqraBoardZoom = zoomLevel;
+    window.__iqraBoardPanX = panX;
+    window.__iqraBoardPanY = panY;
+
     const fc = getFabricCanvas();
-    if (fc && fc.wrapperEl) targets.add(fc.wrapperEl);
+    const wrapper = fc && fc.wrapperEl ? fc.wrapperEl : null;
+    const cWrapper = document.getElementById("canvasWrapper");
+    const pane = document.getElementById("whiteboardPane");
+    const penCanvas = getPenSurfaceCanvas();
 
-    document
-      .querySelectorAll(
-        "canvas.pen-surface-canvas, .pen-highlighter-canvas, canvas.math-canvas, #mathCanvas, #mathConstructionCanvas, .math-layer, .math-overlay, .board-image-layer, .image-board-layer"
-      )
-      .forEach((el) => {
-        targets.add(el);
+    if (pane) {
+      pane.style.pointerEvents = "auto";
+      pane.style.overflow = "hidden";
+    }
+    if (cWrapper) {
+      cWrapper.style.pointerEvents = "auto";
+      cWrapper.style.overflow = "hidden";
+    }
+
+    if (isDefaultView) {
+      [wrapper, penCanvas].forEach((el) => {
+        if (!el) return;
+        el.style.transformOrigin = "";
+        el.style.transform = "";
+        el.style.willChange = "";
+        el.style.pointerEvents = "auto";
       });
+      getPageDynamicNodes().forEach((el) => {
+        el.style.transformOrigin = "";
+        el.style.transform = "";
+        el.style.willChange = "";
+        el.style.pointerEvents = "auto";
+      });
+      if (fc) {
+        try {
+          fc.setViewportTransform([1, 0, 0, 1, 0, 0]);
+          fc.calcOffset();
+        } catch (err) {}
+      }
+    } else {
+      // Wrapper ka bounding box 100% rakhein taaki bahar ke area mein pen na ruke,
+      // aur Fabric viewportTransform se center zoom karein (bina heavy setDimensions ke).
+      if (wrapper) {
+        wrapper.style.transformOrigin = "";
+        wrapper.style.transform = "";
+        wrapper.style.willChange = "";
+        wrapper.style.pointerEvents = "auto";
+      }
 
-    const transformVal = isDefaultView
-      ? ""
-      : `translate3d(${Math.round(panX)}px, ${Math.round(panY)}px, 0) scale(${zoomLevel})`;
+      const baseW = (cWrapper && cWrapper.clientWidth) || (fc && fc.width) || window.innerWidth;
+      const baseH = (cWrapper && cWrapper.clientHeight) || (fc && fc.height) || window.innerHeight;
+      const cx = baseW / 2;
+      const cy = baseH / 2;
+      const vptX = cx - cx * zoomLevel + panX;
+      const vptY = cy - cy * zoomLevel + panY;
 
-    targets.forEach((el) => {
-      el.style.transformOrigin = isDefaultView ? "" : "center center";
-      el.style.transform = transformVal;
-      el.style.willChange = isDefaultView ? "" : "transform";
-    });
+      if (fc) {
+        try {
+          fc.setViewportTransform([zoomLevel, 0, 0, zoomLevel, vptX, vptY]);
+          fc.calcOffset();
+        } catch (err) {}
+      }
 
-    if (fc && typeof fc.calcOffset === "function") {
-      try {
-        fc.calcOffset();
-      } catch (err) {}
+      const canvasTransform = `translate3d(${vptX.toFixed(2)}px, ${vptY.toFixed(
+        2
+      )}px, 0) scale(${zoomLevel.toFixed(4)})`;
+
+      if (penCanvas) {
+        penCanvas.style.transformOrigin = "0 0";
+        penCanvas.style.transform = canvasTransform;
+        penCanvas.style.willChange = "transform";
+        penCanvas.style.pointerEvents = "auto";
+      }
+
+      getPageDynamicNodes().forEach((el) => {
+        el.style.transformOrigin = "0 0";
+        el.style.transform = canvasTransform;
+        el.style.willChange = "transform";
+        el.style.pointerEvents = "auto";
+      });
     }
 
     const zoomBtn = document.getElementById("iqraZoomResetBtn");
     if (zoomBtn) {
       zoomBtn.textContent = `${Math.round(zoomLevel * 100)}%`;
+    }
+  }
+
+  function applyZoomAndPan() {
+    if (!zoomRafId) {
+      zoomRafId = requestAnimationFrame(flushZoomTransform);
     }
   }
 
@@ -285,20 +329,30 @@
       } catch (err) {}
     }
 
-    pages[currentIndex] = {
-      fabricJson,
+pages[currentIndex] = {
+      fabricJson: cloneData(fabricJson),
       penDataUrl,
       penWidth,
       penHeight,
-      mathSnap: captureLayerSnapshot(getMathElements()),
-      imageSnap: captureLayerSnapshot(getImageOverlayElements()),
-      backgroundSnap: capturePageBackground(),
+      zoomLevel,
+      panX,
+      panY,
+      dynamicNodesSnap: captureDynamicNodesSnapshot(),
+      backgroundSnap: cloneData(capturePageBackground()),
     };
   }
 
   function applyPageState(index) {
     const page = pages[index];
     if (!page) return;
+
+    stateVersion++;
+    const expectedIndex = index;
+    const expectedVersion = stateVersion;
+
+zoomLevel = typeof page.zoomLevel === "number" ? page.zoomLevel : 1;
+    panX = typeof page.panX === "number" ? page.panX : 0;
+    panY = typeof page.panY === "number" ? page.panY : 0;
 
     const fc = getFabricCanvas();
     const penCanvas = getPenSurfaceCanvas();
@@ -310,7 +364,8 @@
     if (fc && typeof fc.loadFromJSON === "function") {
       try {
         if (page.fabricJson) {
-          fc.loadFromJSON(page.fabricJson, () => {
+          fc.loadFromJSON(cloneData(page.fabricJson), () => {
+            if (currentIndex !== expectedIndex || stateVersion !== expectedVersion) return;
             fc.renderAll();
           });
         } else {
@@ -321,13 +376,13 @@
     }
 
     if (penCanvas) {
-      redrawPenDataUrl(penCanvas, page.penDataUrl);
+      redrawPenDataUrl(penCanvas, page.penDataUrl, expectedIndex, expectedVersion);
     }
 
-    applyLayerSnapshot(getMathElements(), page.mathSnap);
-    applyLayerSnapshot(getImageOverlayElements(), page.imageSnap);
+    restoreDynamicNodesSnapshot(page.dynamicNodesSnap, expectedIndex, expectedVersion);
 
     setTimeout(() => {
+      if (currentIndex !== expectedIndex || stateVersion !== expectedVersion) return;
       if (pages[currentIndex] && pages[currentIndex].backgroundSnap) {
         applyPageBackground(pages[currentIndex].backgroundSnap);
       }
@@ -341,6 +396,7 @@
     const counter = document.getElementById("iqraPageCounter");
     const prevBtn = document.getElementById("iqraPrevPageBtn");
     const nextBtn = document.getElementById("iqraNextPageBtn");
+    const delBtn = document.getElementById("iqraDeletePageBtn");
 
     if (counter) {
       counter.textContent = `${currentIndex + 1} / ${Math.max(1, pages.length)}`;
@@ -351,6 +407,9 @@
     if (nextBtn) {
       nextBtn.disabled = currentIndex >= pages.length - 1;
     }
+    if (delBtn) {
+      delBtn.disabled = false;
+    }
   }
 
   function addNewPage() {
@@ -359,17 +418,142 @@
       ? cloneData(pages[currentIndex].backgroundSnap)
       : capturePageBackground();
 
-    pages.push({
+pages.push({
       fabricJson: null,
       penDataUrl: null,
       penWidth: 0,
       penHeight: 0,
-      mathSnap: [],
-      imageSnap: [],
+      zoomLevel: 1,
+      panX: 0,
+      panY: 0,
+      dynamicNodesSnap: [],
       backgroundSnap: currentBg,
     });
     currentIndex = pages.length - 1;
     applyPageState(currentIndex);
+  }
+
+  function captureRealBoardSnapshotDataUrl(targetW, targetH) {
+    try {
+      const thumb = document.createElement("canvas");
+      thumb.width = Math.max(200, Math.round(targetW * 0.45));
+      thumb.height = Math.max(120, Math.round(targetH * 0.45));
+      const ctx = thumb.getContext("2d");
+      if (!ctx) return null;
+
+      const pane = document.getElementById("whiteboardPane");
+      const bgCol =
+        (pages[currentIndex] &&
+          pages[currentIndex].backgroundSnap &&
+          pages[currentIndex].backgroundSnap.pane &&
+          pages[currentIndex].backgroundSnap.pane.backgroundColor) ||
+        (pane ? window.getComputedStyle(pane).backgroundColor : "#ffffff") ||
+        "#ffffff";
+
+      ctx.fillStyle = bgCol && bgCol !== "rgba(0, 0, 0, 0)" ? bgCol : "#ffffff";
+      ctx.fillRect(0, 0, thumb.width, thumb.height);
+
+      const fc = getFabricCanvas();
+      if (fc && fc.lowerCanvasEl && fc.lowerCanvasEl.width > 0 && fc.lowerCanvasEl.height > 0) {
+        ctx.drawImage(fc.lowerCanvasEl, 0, 0, thumb.width, thumb.height);
+      }
+
+      const pen = getPenSurfaceCanvas();
+      if (pen && pen.width > 0 && pen.height > 0) {
+        ctx.drawImage(pen, 0, 0, thumb.width, thumb.height);
+      }
+
+      return thumb.toDataURL("image/png");
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function playRealBoardDeleteAnimation(onComplete) {
+    const delBtn = document.getElementById("iqraDeletePageBtn");
+    const boardArea = getBoardHost();
+
+    if (!delBtn || !boardArea) {
+      if (typeof onComplete === "function") onComplete();
+      return;
+    }
+
+    const bRect = boardArea.getBoundingClientRect();
+    const startLeft = Math.max(8, Math.round(bRect.left + 8));
+    const startTop = Math.max(8, Math.round(bRect.top + 8));
+    const startW = Math.max(160, Math.round(bRect.width - 16));
+    const startH = Math.max(110, Math.round(bRect.height - 16));
+
+    const snapUrl = captureRealBoardSnapshotDataUrl(startW, startH);
+
+    const flyer = document.createElement("div");
+    flyer.className = "iqra-flying-real-board";
+    flyer.style.left = `${startLeft}px`;
+    flyer.style.top = `${startTop}px`;
+    flyer.style.width = `${startW}px`;
+    flyer.style.height = `${startH}px`;
+    flyer.style.opacity = "1";
+    flyer.style.transform = "translate3d(0px, 0px, 0) scale(1)";
+    if (snapUrl) {
+      flyer.style.backgroundImage = `url("${snapUrl}")`;
+    }
+    document.body.appendChild(flyer);
+
+    delBtn.classList.add("is-lid-open");
+
+    const btnRect = delBtn.getBoundingClientRect();
+    const centerFromX = startLeft + startW / 2;
+    const centerFromY = startTop + startH / 2;
+    const centerToX = btnRect.left + btnRect.width / 2;
+    const centerToY = btnRect.top + btnRect.height / 2;
+
+    const dx = centerToX - centerFromX;
+    const dy = centerToY - centerFromY;
+
+    requestAnimationFrame(() => {
+      flyer.style.transform = `translate3d(${Math.round(dx)}px, ${Math.round(
+        dy
+      )}px, 0) scale(0.06)`;
+      flyer.style.opacity = "0.12";
+    });
+
+    setTimeout(() => {
+      if (typeof onComplete === "function") onComplete();
+      if (flyer && flyer.parentNode) {
+        flyer.parentNode.removeChild(flyer);
+      }
+      setTimeout(() => {
+        delBtn.classList.remove("is-lid-open");
+      }, 150);
+    }, 480);
+  }
+
+  function deleteCurrentPage() {
+    playRealBoardDeleteAnimation(() => {
+      if (pages.length <= 1) {
+        const keepBg = pages[0] ? cloneData(pages[0].backgroundSnap) : capturePageBackground();
+pages[0] = {
+          fabricJson: null,
+          penDataUrl: null,
+          penWidth: 0,
+          penHeight: 0,
+          zoomLevel: 1,
+          panX: 0,
+          panY: 0,
+          dynamicNodesSnap: [],
+          backgroundSnap: keepBg,
+        };
+        currentIndex = 0;
+        applyPageState(0);
+        return;
+      }
+
+      pages.splice(currentIndex, 1);
+      if (currentIndex >= pages.length) {
+        currentIndex = pages.length - 1;
+      }
+      applyPageState(currentIndex);
+    });
   }
 
   function goToPage(targetIndex) {
@@ -377,6 +561,20 @@
     captureCurrentPageState();
     currentIndex = targetIndex;
     applyPageState(currentIndex);
+  }
+
+  function applyMinimizeToggleState() {
+    const dock = document.getElementById("iqraBoardPageDock");
+    const miniBtn = document.getElementById("iqraDockMiniToggleBtn");
+    if (!dock) return;
+
+    if (isMinimizedToToggle) {
+      dock.classList.add("is-minimized");
+      if (miniBtn) miniBtn.classList.remove("is-hidden");
+    } else {
+      dock.classList.remove("is-minimized");
+      if (miniBtn) miniBtn.classList.add("is-hidden");
+    }
   }
 
   function isToolsDockOpen() {
@@ -500,7 +698,8 @@
       (e) => {
         if (!e.ctrlKey && !e.metaKey && !e.altKey) return;
         e.preventDefault();
-        const delta = e.deltaY < 0 ? 0.12 : -0.12;
+        const step = zoomLevel <= 0.25 ? 0.05 : 0.12;
+        const delta = e.deltaY < 0 ? step : -step;
         zoomLevel += delta;
         applyZoomAndPan();
       },
@@ -583,142 +782,29 @@
     });
   }
 
-  function flushDockPosition() {
-    dockRafId = null;
-    const dock = document.getElementById("iqraBoardPageDock");
-    if (!dock || pendingDockLeft === null || pendingDockTop === null) return;
-    dock.style.left = `${pendingDockLeft}px`;
-    dock.style.top = `${pendingDockTop}px`;
-  }
-
-  function releaseDockDrag() {
-    const dock = document.getElementById("iqraBoardPageDock");
-    if (dock && isDockDragging && activeDockPointerId !== null) {
-      try {
-        if (dock.hasPointerCapture && dock.hasPointerCapture(activeDockPointerId)) {
-          dock.releasePointerCapture(activeDockPointerId);
-        }
-      } catch (err) {}
-    }
-    if (dockRafId) {
-      cancelAnimationFrame(dockRafId);
-      dockRafId = null;
-    }
-    isDockPointerDown = false;
-    isDockDragging = false;
-    activeDockPointerId = null;
-    pendingDockLeft = null;
-    pendingDockTop = null;
-    if (dock) {
-      dock.classList.remove("is-dragging");
-      dock.style.removeProperty("transition");
-    }
-  }
-
-  function bindDraggableDock() {
-    const dock = document.getElementById("iqraBoardPageDock");
-    if (!dock) return;
-
-    dock.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0 && e.pointerType === "mouse") return;
-      if (isDockPointerDown) return;
-
-      const rect = dock.getBoundingClientRect();
-      isDockPointerDown = true;
-      isDockDragging = false;
-      dockDragMoved = false;
-      activeDockPointerId = e.pointerId;
-      dockStartX = e.clientX;
-      dockStartY = e.clientY;
-      dockOrigLeft = rect.left;
-      dockOrigTop = rect.top;
-
-      dock.classList.add("is-near");
-    });
-
-    document.addEventListener(
-      "pointermove",
-      (e) => {
-        if (!isDockPointerDown) return;
-        if (activeDockPointerId !== null && e.pointerId !== activeDockPointerId) return;
-
-        const dx = e.clientX - dockStartX;
-        const dy = e.clientY - dockStartY;
-
-        if (!isDockDragging && Math.hypot(dx, dy) > 6) {
-          isDockDragging = true;
-          dockDragMoved = true;
-          dock.classList.add("is-dragging");
-          dock.style.transition = "none";
-          dock.style.left = `${dockOrigLeft}px`;
-          dock.style.top = `${dockOrigTop}px`;
-          dock.style.bottom = "auto";
-          dock.style.transform = "none";
-          try {
-            dock.setPointerCapture(e.pointerId);
-          } catch (err) {}
-        }
-
-        if (!isDockDragging) return;
-
-        const maxLeft = Math.max(8, window.innerWidth - dock.offsetWidth - 8);
-        const maxTop = Math.max(8, window.innerHeight - dock.offsetHeight - 8);
-        pendingDockLeft = Math.max(8, Math.min(maxLeft, dockOrigLeft + dx));
-        pendingDockTop = Math.max(8, Math.min(maxTop, dockOrigTop + dy));
-
-        if (!dockRafId) {
-          dockRafId = requestAnimationFrame(flushDockPosition);
-        }
-      },
-      { passive: true }
-    );
-
-    const handleEnd = (e) => {
-      if (!isDockPointerDown) return;
-      if (activeDockPointerId !== null && e.pointerId !== undefined && e.pointerId !== activeDockPointerId) {
-        return;
-      }
-      releaseDockDrag();
-    };
-
-    dock.addEventListener("pointerup", handleEnd);
-    dock.addEventListener("pointercancel", handleEnd);
-    window.addEventListener("pointerup", handleEnd);
-    window.addEventListener("pointercancel", handleEnd);
-    window.addEventListener("touchend", releaseDockDrag, { passive: true });
-    window.addEventListener("touchcancel", releaseDockDrag, { passive: true });
-    window.addEventListener("blur", releaseDockDrag);
-
-    dock.addEventListener(
-      "click",
-      (e) => {
-        if (dockDragMoved) {
-          e.preventDefault();
-          e.stopPropagation();
-          dockDragMoved = false;
-        }
-      },
-      true
-    );
-  }
-
   function initBoardPages() {
-    pages.push({
+pages.push({
       fabricJson: null,
       penDataUrl: null,
       penWidth: 0,
       penHeight: 0,
-      mathSnap: [],
-      imageSnap: [],
-      backgroundSnap: capturePageBackground(),
+      zoomLevel: 1,
+      panX: 0,
+      panY: 0,
+      dynamicNodesSnap: [],
+      backgroundSnap: cloneData(capturePageBackground()),
     });
     currentIndex = 0;
     updateDockUI();
     applyZoomAndPan();
+    applyMinimizeToggleState();
 
     const prevBtn = document.getElementById("iqraPrevPageBtn");
     const nextBtn = document.getElementById("iqraNextPageBtn");
     const addBtn = document.getElementById("iqraAddPageBtn");
+    const delBtn = document.getElementById("iqraDeletePageBtn");
+    const toggleBtn = document.getElementById("iqraToggleDockBtn");
+    const miniToggleBtn = document.getElementById("iqraDockMiniToggleBtn");
     const zoomOutBtn = document.getElementById("iqraZoomOutBtn");
     const zoomResetBtn = document.getElementById("iqraZoomResetBtn");
     const zoomInBtn = document.getElementById("iqraZoomInBtn");
@@ -726,16 +812,35 @@
     if (prevBtn) prevBtn.addEventListener("click", () => goToPage(currentIndex - 1));
     if (nextBtn) nextBtn.addEventListener("click", () => goToPage(currentIndex + 1));
     if (addBtn) addBtn.addEventListener("click", addNewPage);
+    if (delBtn) delBtn.addEventListener("click", deleteCurrentPage);
+
+    if (toggleBtn) {
+      toggleBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        isMinimizedToToggle = true;
+        applyMinimizeToggleState();
+      });
+    }
+
+    if (miniToggleBtn) {
+      miniToggleBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        isMinimizedToToggle = false;
+        applyMinimizeToggleState();
+      });
+    }
 
     if (zoomOutBtn) {
       zoomOutBtn.addEventListener("click", () => {
-        zoomLevel -= 0.15;
+        const step = zoomLevel <= 0.25 ? 0.05 : 0.15;
+        zoomLevel -= step;
         applyZoomAndPan();
       });
     }
     if (zoomInBtn) {
       zoomInBtn.addEventListener("click", () => {
-        zoomLevel += 0.15;
+        const step = zoomLevel < 0.25 ? 0.05 : 0.15;
+        zoomLevel += step;
         applyZoomAndPan();
       });
     }
@@ -750,7 +855,6 @@
 
     bindTwoFingerGestureGuard();
     bindMouseAndTouchZoomAndPan();
-    bindDraggableDock();
     syncDockWithTools();
 
     document.addEventListener("click", () => {

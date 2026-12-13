@@ -546,6 +546,10 @@ if (typeof brushColor !== "undefined" && brushColor) {
 
   function getExactBoardPointer(canvas, e) {
     if (typeof canvas.calcOffset === "function") canvas.calcOffset();
+    const z = Number(window.__iqraBoardZoom) || 1;
+    const px = Number(window.__iqraBoardPanX) || 0;
+    const py = Number(window.__iqraBoardPanY) || 0;
+
     if (
       e &&
       Number.isFinite(e.clientX) &&
@@ -554,11 +558,15 @@ if (typeof brushColor !== "undefined" && brushColor) {
       canvas.upperCanvasEl
     ) {
       const rect = canvas.upperCanvasEl.getBoundingClientRect();
+      const unscaledLeft = rect.left - px;
+      const unscaledTop = rect.top - py;
+      const unscaledW = rect.width > 0 ? rect.width / z : canvas.width;
+      const unscaledH = rect.height > 0 ? rect.height / z : canvas.height;
+      const scaleX = unscaledW > 0 ? canvas.width / unscaledW : 1;
+      const scaleY = unscaledH > 0 ? canvas.height / unscaledH : 1;
+      const cx = ((e.clientX - unscaledLeft) / z) * scaleX;
+      const cy = ((e.clientY - unscaledTop) / z) * scaleY;
       const vpt = canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
-      const scaleX = rect.width > 0 ? canvas.width / rect.width : 1;
-      const scaleY = rect.height > 0 ? canvas.height / rect.height : 1;
-      const cx = (e.clientX - rect.left) * scaleX;
-      const cy = (e.clientY - rect.top) * scaleY;
       const invVpt = fabric.util.invertTransform(vpt);
       const pt = fabric.util.transformPoint(new fabric.Point(cx, cy), invVpt);
       return { x: pt.x, y: pt.y };
@@ -1193,7 +1201,28 @@ canvas.addEventListener("pointerdown", (e) => {
       }
       SurfaceHistory.pushBeforeStroke(canvas);
 
-const startPt = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+const isPdfSurface = Boolean(canvas.closest && canvas.closest("#renderTarget"));
+let startPt;
+if (isPdfSurface) {
+  const scaleX = rect.width > 0 ? canvas.width / rect.width : 1;
+  const scaleY = rect.height > 0 ? canvas.height / rect.height : 1;
+  startPt = {
+    x: (e.clientX - rect.left) * scaleX,
+    y: (e.clientY - rect.top) * scaleY,
+  };
+} else {
+  const z = Number(window.__iqraBoardZoom) || 1;
+  const vpt =
+    typeof fabricCanvas !== "undefined" && fabricCanvas && fabricCanvas.viewportTransform
+      ? fabricCanvas.viewportTransform
+      : [1, 0, 0, 1, 0, 0];
+  const tx = Number(vpt[4]) || 0;
+  const ty = Number(vpt[5]) || 0;
+  startPt = {
+    x: (e.clientX - rect.left - tx) / z,
+    y: (e.clientY - rect.top - ty) / z,
+  };
+}
       canvas._iqraActiveStrokePts = [startPt];
 
       if (isFastPenType(PenState.type)) {
@@ -1230,8 +1259,29 @@ const startPt = { x: e.clientX - rect.left, y: e.clientY - rect.top };
       e.stopPropagation();
       e.preventDefault();
 
-      const rect = canvas.getBoundingClientRect();
-      const rawPt = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+const rect = canvas.getBoundingClientRect();
+      const isPdfSurface = Boolean(canvas.closest && canvas.closest("#renderTarget"));
+      let rawPt;
+      if (isPdfSurface) {
+        const scaleX = rect.width > 0 ? canvas.width / rect.width : 1;
+        const scaleY = rect.height > 0 ? canvas.height / rect.height : 1;
+        rawPt = {
+          x: (e.clientX - rect.left) * scaleX,
+          y: (e.clientY - rect.top) * scaleY,
+        };
+      } else {
+        const z = Number(window.__iqraBoardZoom) || 1;
+        const vpt =
+          typeof fabricCanvas !== "undefined" && fabricCanvas && fabricCanvas.viewportTransform
+            ? fabricCanvas.viewportTransform
+            : [1, 0, 0, 1, 0, 0];
+        const tx = Number(vpt[4]) || 0;
+        const ty = Number(vpt[5]) || 0;
+        rawPt = {
+          x: (e.clientX - rect.left - tx) / z,
+          y: (e.clientY - rect.top - ty) / z,
+        };
+      }
       const ctx = targetDrawCanvas.getContext("2d");
       const exactSize = PenState.size;
 
@@ -1364,7 +1414,20 @@ const stopDrawing = (e) => {
           });
         }
       }
-      canvas._iqraActiveStrokePts = [];
+canvas._iqraActiveStrokePts = [];
+
+      if (canvas.width > 0 && canvas.height > 0) {
+        try {
+          if (!canvas._iqraPenBackupCanvas) {
+            canvas._iqraPenBackupCanvas = document.createElement("canvas");
+          }
+          canvas._iqraPenBackupCanvas.width = canvas.width;
+          canvas._iqraPenBackupCanvas.height = canvas.height;
+          const bCtx = canvas._iqraPenBackupCanvas.getContext("2d");
+          bCtx.clearRect(0, 0, canvas.width, canvas.height);
+          bCtx.drawImage(canvas, 0, 0);
+        } catch (err) {}
+      }
 
       stabilizer.points = [];
       baseSnapshot = null;
@@ -1382,7 +1445,7 @@ const stopDrawing = (e) => {
 
   let syncSurfaceScheduled = false;
 
-  function syncSurfaceOverlays(enablePen) {
+function syncSurfaceOverlays(enablePen) {
     const cursorCss = enablePen ? `url('${getCursorDataUrl()}') 8 8, crosshair` : "default";
 
     document.querySelectorAll(".wb-image-item").forEach((item) => {
@@ -1432,31 +1495,72 @@ const stopDrawing = (e) => {
           : Math.max(renderTarget.scrollHeight || renderTarget.clientHeight, 1);
 
       let pdfCanvas = renderTarget.querySelector(".pen-surface-canvas");
-      if (!pdfCanvas && enablePen) {
+      if (!pdfCanvas && enablePen && targetW > 1 && targetH > 1) {
         pdfCanvas = document.createElement("canvas");
         pdfCanvas.className = "pen-surface-canvas";
         pdfCanvas.width = targetW;
         pdfCanvas.height = targetH;
         pdfCanvas.style.cssText = `position:absolute; top:0; left:0; width:${targetW}px; height:${targetH}px; z-index:95; touch-action:none;`;
         renderTarget.appendChild(pdfCanvas);
-      } else if (pdfCanvas) {
-        if (
-          enablePen &&
-          targetW > 1 &&
-          targetH > 1 &&
-          (pdfCanvas.width <= 1 || pdfCanvas.height <= 1)
-        ) {
+      } else if (pdfCanvas && targetW > 1 && targetH > 1) {
+        const sizeChanged = pdfCanvas.width !== targetW || pdfCanvas.height !== targetH;
+        let backupImg = null;
+        if (sizeChanged && pdfCanvas.width > 1 && pdfCanvas.height > 1) {
+          try {
+            backupImg = document.createElement("canvas");
+            backupImg.width = pdfCanvas.width;
+            backupImg.height = pdfCanvas.height;
+            backupImg.getContext("2d").drawImage(pdfCanvas, 0, 0);
+          } catch (err) {
+            backupImg = null;
+          }
+        }
+        if (sizeChanged) {
           pdfCanvas.width = targetW;
           pdfCanvas.height = targetH;
+          if (backupImg) {
+            const pCtx = pdfCanvas.getContext("2d");
+            pCtx.imageSmoothingEnabled = true;
+            pCtx.imageSmoothingQuality = "high";
+            pCtx.drawImage(backupImg, 0, 0, targetW, targetH);
+          }
         }
-        if (targetW > 1 && targetH > 1) {
-          pdfCanvas.style.width = `${targetW}px`;
-          pdfCanvas.style.height = `${targetH}px`;
-        }
+        pdfCanvas.style.width = `${targetW}px`;
+        pdfCanvas.style.height = `${targetH}px`;
         pdfCanvas.style.zIndex = "95";
       }
 
-      if (pdfCanvas) {
+if (pdfCanvas) {
+        if (
+          pdfCanvas._iqraPenBackupCanvas &&
+          pdfCanvas._iqraPenBackupCanvas.width > 0 &&
+          pdfCanvas._iqraPenBackupCanvas.height > 0 &&
+          pdfCanvas.width > 0 &&
+          pdfCanvas.height > 0
+        ) {
+          try {
+            const pCtx = pdfCanvas.getContext("2d");
+            const checkData = pCtx.getImageData(0, 0, pdfCanvas.width, pdfCanvas.height).data;
+            let hasPixels = false;
+            for (let i = 3; i < checkData.length; i += 64) {
+              if (checkData[i] !== 0) {
+                hasPixels = true;
+                break;
+              }
+            }
+            if (!hasPixels) {
+              pCtx.imageSmoothingEnabled = true;
+              pCtx.imageSmoothingQuality = "high";
+              pCtx.drawImage(
+                pdfCanvas._iqraPenBackupCanvas,
+                0,
+                0,
+                pdfCanvas.width,
+                pdfCanvas.height
+              );
+            }
+          } catch (err) {}
+        }
         bindSurfaceDrawing(pdfCanvas);
         pdfCanvas.style.pointerEvents = enablePen ? "auto" : "none";
         pdfCanvas.style.cursor = cursorCss;

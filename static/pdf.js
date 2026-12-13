@@ -650,7 +650,7 @@ window.recordPdfVectorStroke = function (strokeObj) {
     penCanvas.addEventListener("pointercancel", persist);
   }
 
-  function restorePdfPageAnnotations(pageNum, viewportWidth, viewportHeight) {
+ function restorePdfPageAnnotations(pageNum, viewportWidth, viewportHeight) {
     if (!renderTarget || !currentPDF) return;
 
     const w = Math.max(1, Math.round(viewportWidth));
@@ -671,42 +671,31 @@ window.recordPdfVectorStroke = function (strokeObj) {
 
     penCanvas.width = w;
     penCanvas.height = h;
-    penCanvas.style.cssText = `position:absolute; top:0; left:0; width:${w}px; height:${h}px; z-index:45; touch-action:none; pointer-events:${
+    penCanvas.style.cssText = `position:absolute; top:0; left:0; width:${w}px; height:${h}px; z-index:95; touch-action:none; pointer-events:${
       isPenCurrentlyActive ? "auto" : "none"
     };`;
 
     bindAutoSaveOnPenCanvas(penCanvas);
 
-const pageVectors =
+    const pageVectors =
       (savedData && savedData.vectorStrokes && savedData.vectorStrokes.length > 0
         ? savedData.vectorStrokes
         : pdfPageVectorStrokes.get(key)) || [];
 
-    let hlCanvasForVectors = null;
+    let hlCanvasForVectors = renderTarget.querySelector(".pen-highlighter-canvas");
     if (savedData && savedData.highlighterDataUrl) {
-      hlCanvasForVectors = renderTarget.querySelector(".pen-highlighter-canvas");
       if (!hlCanvasForVectors) {
         hlCanvasForVectors = document.createElement("canvas");
         hlCanvasForVectors.className = "pen-highlighter-canvas";
-        hlCanvasForVectors.style.cssText = `position:absolute; top:0; left:0; width:${w}px; height:${h}px; z-index:44; pointer-events:none;`;
         renderTarget.insertBefore(hlCanvasForVectors, penCanvas);
       }
       hlCanvasForVectors.width = w;
       hlCanvasForVectors.height = h;
+      hlCanvasForVectors.style.cssText = `position:absolute; top:0; left:0; width:${w}px; height:${h}px; z-index:94; pointer-events:none;`;
     }
 
     if (pageVectors.length > 0) {
       redrawVectorStrokesSharp(penCanvas, hlCanvasForVectors, pageVectors);
-      setTimeout(() => {
-        try {
-          if (savedData && penCanvas.width > 0 && penCanvas.height > 0) {
-            savedData.penDataUrl = penCanvas.toDataURL("image/png");
-            savedData.penWidth = penCanvas.width;
-            savedData.penHeight = penCanvas.height;
-            savedData.savedZoom = currentZoom;
-          }
-        } catch (err) {}
-      }, 30);
     } else if (savedData && savedData.penDataUrl) {
       const img = new Image();
       img.onload = () => {
@@ -721,19 +710,12 @@ const pageVectors =
       img.src = savedData.penDataUrl;
     }
 
-    if (savedData && savedData.highlighterDataUrl) {
-      let hlCanvas = renderTarget.querySelector(".pen-highlighter-canvas");
-      if (!hlCanvas) {
-        hlCanvas = document.createElement("canvas");
-        hlCanvas.className = "pen-highlighter-canvas";
-        hlCanvas.style.cssText = `position:absolute; top:0; left:0; width:${w}px; height:${h}px; z-index:44; pointer-events:none;`;
-        renderTarget.insertBefore(hlCanvas, penCanvas);
-      }
-      hlCanvas.width = w;
-      hlCanvas.height = h;
+    if (savedData && savedData.highlighterDataUrl && hlCanvasForVectors) {
       const hImg = new Image();
       hImg.onload = () => {
-        hlCanvas.getContext("2d").drawImage(hImg, 0, 0, hlCanvas.width, hlCanvas.height);
+        const hCtx = hlCanvasForVectors.getContext("2d");
+        hCtx.clearRect(0, 0, hlCanvasForVectors.width, hlCanvasForVectors.height);
+        hCtx.drawImage(hImg, 0, 0, hlCanvasForVectors.width, hlCanvasForVectors.height);
       };
       hImg.src = savedData.highlighterDataUrl;
     }
@@ -2221,4 +2203,123 @@ if (bubble) {
   window.syncAnnotationLayer = syncAnnotationLayer;
   window.loadPdfFromUrl = loadPdfFromUrl;
   window.saveCurrentPdfPageAnnotations = saveCurrentPdfPageAnnotations;
+  function refreshActivePdfSurfaceNow() {
+    if (!currentPDF || !renderedPageNum || !renderTarget) return;
+    const docPane = document.getElementById("documentPane");
+    if (!docPane || window.getComputedStyle(docPane).display === "none") return;
+
+    const basePdfPageCanvas = Array.from(renderTarget.querySelectorAll("canvas")).find(
+      (c) =>
+        !c.classList.contains("pen-surface-canvas") &&
+        !c.classList.contains("pen-highlighter-canvas") &&
+        !c.classList.contains("iqra-math-baked-canvas") &&
+        !c.classList.contains("iqra-curl-fx")
+    );
+
+    const w =
+      basePdfPageCanvas && basePdfPageCanvas.width > 1
+        ? Math.round(basePdfPageCanvas.width)
+        : Math.max(1, Math.round(renderTarget.clientWidth || renderTarget.offsetWidth || 0));
+    const h =
+      basePdfPageCanvas && basePdfPageCanvas.height > 1
+        ? Math.round(basePdfPageCanvas.height)
+        : Math.max(1, Math.round(renderTarget.clientHeight || renderTarget.offsetHeight || 0));
+
+    if (w <= 1 || h <= 1) return;
+
+    saveCurrentPdfPageAnnotations();
+    restorePdfPageAnnotations(renderedPageNum, w, h);
+  }
+
+  (function bindPdfReturnSyncGuards() {
+    const triggerSync = () => {
+      requestAnimationFrame(() => {
+        refreshActivePdfSurfaceNow();
+      });
+    };
+
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(() => {
+        if (currentPDF && renderedPageNum) {
+          triggerSync();
+        }
+      });
+      if (renderTarget) ro.observe(renderTarget);
+      const docPaneEl = document.getElementById("documentPane");
+      if (docPaneEl) ro.observe(docPaneEl);
+    }
+
+    document.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (!currentPDF || !renderedPageNum || !renderTarget) return;
+        const targetEl = e.target;
+        if (
+          targetEl &&
+          (targetEl.closest("#documentPane") ||
+            targetEl.closest("#renderTarget") ||
+            targetEl.closest("#docViewport"))
+        ) {
+          const penCanvas = renderTarget.querySelector(".pen-surface-canvas");
+          const key = getPageStoreKey(currentPdfKey, renderedPageNum);
+          const saved = pdfPageDrawingsMemory.get(key);
+          const isPenActive =
+            document.getElementById("penSuiteMainBtn")?.classList.contains("active") ||
+            window.activeTool === "pen";
+
+          if (isPenActive && (!penCanvas || penCanvas.style.pointerEvents === "none")) {
+            refreshActivePdfSurfaceNow();
+          } else if (penCanvas && saved && (saved.penDataUrl || (saved.vectorStrokes && saved.vectorStrokes.length > 0))) {
+            try {
+              const ctx = penCanvas.getContext("2d");
+              const data = ctx.getImageData(0, 0, penCanvas.width, penCanvas.height).data;
+              let empty = true;
+              for (let i = 3; i < data.length; i += 64) {
+                if (data[i] !== 0) {
+                  empty = false;
+                  break;
+                }
+              }
+              if (empty) {
+                refreshActivePdfSurfaceNow();
+              }
+            } catch (err) {}
+          }
+        }
+      },
+      true
+    );
+
+    window.addEventListener("resize", triggerSync);
+  })();
+  setInterval(() => {
+    if (!currentPDF || !renderedPageNum || !renderTarget) return;
+    const docPane = document.getElementById("documentPane");
+    if (!docPane || window.getComputedStyle(docPane).display === "none") return;
+
+    const penCanvas = renderTarget.querySelector(".pen-surface-canvas");
+    const key = getPageStoreKey(currentPdfKey, renderedPageNum);
+    const saved = pdfPageDrawingsMemory.get(key);
+    if (!penCanvas || !saved || !saved.penDataUrl || penCanvas.width <= 1 || penCanvas.height <= 1) return;
+
+    try {
+      const ctx = penCanvas.getContext("2d");
+      const data = ctx.getImageData(0, 0, penCanvas.width, penCanvas.height).data;
+      let isEmpty = true;
+      for (let i = 3; i < data.length; i += 64) {
+        if (data[i] !== 0) {
+          isEmpty = false;
+          break;
+        }
+      }
+      if (isEmpty) {
+        const img = new Image();
+        img.onload = () => {
+          ctx.clearRect(0, 0, penCanvas.width, penCanvas.height);
+          ctx.drawImage(img, 0, 0, penCanvas.width, penCanvas.height);
+        };
+        img.src = saved.penDataUrl;
+      }
+    } catch (err) {}
+  }, 400);
 })(window);

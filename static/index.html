@@ -262,30 +262,46 @@
 
         <div class="canvas-wrapper" id="canvasWrapper">
           <canvas id="whiteboardCanvas"></canvas>
-<!-- Clean Multi-Page + Zoom Dock (Reveals when Tools Dock opens) -->
+<!-- Clean Multi-Page + Zoom Dock (Center Toggle + Delete Button Lid Animation) -->
 <div id="iqraBoardPageDock" class="iqra-board-dock is-hidden" aria-label="Whiteboard Pages and Zoom">
-  <button type="button" id="iqraPrevPageBtn" class="iqra-dock-btn" title="Previous Page">
-    <i class="fa-solid fa-chevron-left"></i>
-  </button>
-  <span id="iqraPageCounter" class="iqra-page-counter">1 / 1</span>
-  <button type="button" id="iqraNextPageBtn" class="iqra-dock-btn" title="Next Page">
-    <i class="fa-solid fa-chevron-right"></i>
-  </button>
-  <button type="button" id="iqraAddPageBtn" class="iqra-dock-btn iqra-add-page-btn" title="Add New Page">
-    <i class="fa-solid fa-plus"></i>
-    <span>Page</span>
-  </button>
+  <div class="iqra-dock-panel">
+    <button type="button" id="iqraPrevPageBtn" class="iqra-dock-btn" title="Previous Page">
+      <i class="fa-solid fa-chevron-left"></i>
+    </button>
+    <span id="iqraPageCounter" class="iqra-page-counter">1 / 1</span>
+    <button type="button" id="iqraNextPageBtn" class="iqra-dock-btn" title="Next Page">
+      <i class="fa-solid fa-chevron-right"></i>
+    </button>
+    <button type="button" id="iqraAddPageBtn" class="iqra-dock-btn iqra-add-page-btn" title="Add New Page">
+      <i class="fa-solid fa-plus"></i>
+      <span>Page</span>
+    </button>
+    <button type="button" id="iqraDeletePageBtn" class="iqra-dock-btn iqra-del-page-btn" title="Delete Current Page">
+      <span class="iqra-btn-bin-lid" aria-hidden="true"></span>
+      <i class="fa-solid fa-trash-can"></i>
+    </button>
 
-  <span class="iqra-dock-divider"></span>
+    <span class="iqra-dock-divider"></span>
 
-  <button type="button" id="iqraZoomOutBtn" class="iqra-dock-btn" title="Zoom Out">
-    <i class="fa-solid fa-minus"></i>
-  </button>
-  <button type="button" id="iqraZoomResetBtn" class="iqra-dock-btn iqra-zoom-reset-btn" title="Reset Zoom (100%)">
-    100%
-  </button>
-  <button type="button" id="iqraZoomInBtn" class="iqra-dock-btn" title="Zoom In">
-    <i class="fa-solid fa-plus"></i>
+    <button type="button" id="iqraToggleDockBtn" class="iqra-dock-btn iqra-center-toggle-btn" title="Minimize to Bottom">
+      <i id="iqraDockToggleIcon" class="fa-solid fa-chevron-down"></i>
+    </button>
+
+    <span class="iqra-dock-divider"></span>
+
+    <button type="button" id="iqraZoomOutBtn" class="iqra-dock-btn" title="Zoom Out (Down to 10%)">
+      <i class="fa-solid fa-minus"></i>
+    </button>
+    <button type="button" id="iqraZoomResetBtn" class="iqra-dock-btn iqra-zoom-reset-btn" title="Reset Zoom (100%)">
+      100%
+    </button>
+    <button type="button" id="iqraZoomInBtn" class="iqra-dock-btn" title="Zoom In">
+      <i class="fa-solid fa-plus"></i>
+    </button>
+  </div>
+
+  <button type="button" id="iqraDockMiniToggleBtn" class="iqra-mini-toggle-btn is-hidden" title="Show Page & Zoom Bar">
+    <i class="fa-solid fa-chevron-up"></i>
   </button>
 </div>
         </div>
