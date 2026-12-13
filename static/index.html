@@ -92,17 +92,32 @@
   </button>
 </div>
 
-  <!-- WELCOME SCREEN: 3 SEC AUTO-DISMISS & TAP DISMISS -->
-  <div id="splashScreen" class="splash-screen" onclick="this.remove();" style="cursor:pointer;">
+<!-- WELCOME SCREEN: 8 SEC TEACHING SHOWCASE & TAP DISMISS -->
+<div id="splashScreen" class="splash-screen" title="">
+  <div class="iqra-splash-join-outer">
+    <div class="iqra-splash-rail-l"></div>
+    <div class="iqra-splash-rail-r"></div>
+
     <div class="splash-card">
-      <div class="splash-icon"><i class="fa-solid fa-graduation-cap"></i></div>
+      <div class="iqra-vis-stage" id="iqraVisStage">
+        <i class="fa-solid fa-pen-nib iqra-vis-main-i" id="iqraVisMainIcon"></i>
+        <span class="iqra-vis-badge" id="iqraVisBadge">
+          <i class="fa-solid fa-graduation-cap"></i>
+        </span>
+      </div>
+
+      <div class="iqra-vis-caption" id="iqraVisCaption">Smart Pen &amp; Live Annotation</div>
+
       <h1 class="splash-title">Iqra SmartClass Suite</h1>
-      <p class="splash-subtitle">Smart Digital Board & Document Workspace</p>
+      <p class="splash-subtitle">Smart Digital Board &amp; Document Workspace</p>
       <span class="splash-dev">Developed by Sheikh Imran</span>
-      <div class="splash-loader"></div>
-      <p style="font-size: 0.75rem; color: #94a3b8; margin-top: 14px;">Touch anywhere to enter</p>
+
+      <div class="splash-loader">
+        <div class="iqra-splash-loader-fill" id="iqraSplashLoaderFill"></div>
+      </div>
     </div>
   </div>
+</div>
 
   <script>
     setTimeout(function() {

@@ -2233,3 +2233,96 @@ if (document.readyState === "loading") {
 } else {
   initShapesFlyoutMenu();
 }
+// ========================================================
+// 15. SPLASH SCREEN TEACHING SHOWCASE (8S / TAP DISMISS)
+// ========================================================
+(function initIqraSplashScreen() {
+  const splashEl = document.getElementById("splashScreen");
+  if (!splashEl) return;
+
+  const showcaseItems = [
+    { label: "Smart Pen & Live Annotation", icon: "fa-pen-nib", subIcon: "fa-highlighter", tone: "#38bdf8" },
+    { label: "Interactive Digital Whiteboard", icon: "fa-chalkboard", subIcon: "fa-display", tone: "#10b981" },
+    { label: "Books & PDF Reader", icon: "fa-book-open-reader", subIcon: "fa-file-pdf", tone: "#38bdf8" },
+    { label: "Solar System & Astronomy", icon: "fa-sun", subIcon: "fa-orbit", tone: "#fbbf24" },
+    { label: "Interactive Earth & Globe", icon: "fa-earth-americas", subIcon: "fa-compass", tone: "#10b981" },
+    { label: "Electric Circuit Builder", icon: "fa-bolt", subIcon: "fa-lightbulb", tone: "#fbbf24" },
+    { label: "Physics & Virtual Lab", icon: "fa-flask-vial", subIcon: "fa-atom", tone: "#38bdf8" },
+    { label: "Biology & 3D Models", icon: "fa-dna", subIcon: "fa-microscope", tone: "#10b981" },
+    { label: "Shapes & Geometry Tools", icon: "fa-shapes", subIcon: "fa-draw-polygon", tone: "#fbbf24" },
+    { label: "Multilingual Teaching & Text", icon: "fa-language", subIcon: "fa-keyboard", tone: "#10b981" },
+    { label: "Smart Classroom Ready", icon: "fa-graduation-cap", subIcon: "fa-chalkboard-user", tone: "#38bdf8" }
+  ];
+
+  let cycleTimer = null;
+  let progressTimer = null;
+  let dismissed = false;
+
+  function cleanupSplash() {
+    if (dismissed) return;
+    dismissed = true;
+    if (cycleTimer) clearInterval(cycleTimer);
+    if (progressTimer) clearInterval(progressTimer);
+    if (splashEl && splashEl.parentNode) {
+      splashEl.remove();
+    }
+  }
+
+  function showSlide(idx) {
+    const item = showcaseItems[idx % showcaseItems.length];
+    const stage = document.getElementById("iqraVisStage");
+    const mainIcon = document.getElementById("iqraVisMainIcon");
+    const badge = document.getElementById("iqraVisBadge");
+    const caption = document.getElementById("iqraVisCaption");
+
+    if (stage) {
+      stage.style.background = `${item.tone}24`;
+      stage.style.borderColor = item.tone;
+      stage.classList.remove("pop");
+      void stage.offsetWidth;
+      stage.classList.add("pop");
+    }
+
+    if (mainIcon) {
+      mainIcon.className = `fa-solid ${item.icon} iqra-vis-main-i`;
+      mainIcon.style.color = item.tone;
+    }
+
+    if (badge) {
+      const subIconClass = item.subIcon || "fa-graduation-cap";
+      badge.innerHTML = `<i class="fa-solid ${subIconClass}" style="color:${item.tone};"></i>`;
+    }
+
+    if (caption) {
+      caption.textContent = item.label;
+      caption.style.color = item.tone;
+    }
+  }
+
+  splashEl.addEventListener("click", cleanupSplash);
+
+  const durationMs = 8000;
+  const stepMs = Math.floor(durationMs / showcaseItems.length);
+  let stepIdx = 0;
+  showSlide(0);
+
+  cycleTimer = setInterval(() => {
+    if (dismissed) return;
+    stepIdx++;
+    if (stepIdx < showcaseItems.length) {
+      showSlide(stepIdx);
+    }
+  }, stepMs);
+
+  const startTime = performance.now();
+  const fillEl = document.getElementById("iqraSplashLoaderFill");
+  progressTimer = setInterval(() => {
+    if (dismissed) return;
+    const elapsed = performance.now() - startTime;
+    const pct = Math.min(100, (elapsed / durationMs) * 100);
+    if (fillEl) fillEl.style.width = `${pct}%`;
+    if (elapsed >= durationMs) {
+      cleanupSplash();
+    }
+  }, 40);
+})();

@@ -15,90 +15,179 @@ body {
 }
 
 /* ========================================== */
-/* SECTION: SPLASH SCREEN (3S / TOUCH DISMISS) */
+/* SECTION: SPLASH SCREEN (8S / TAP DISMISS)  */
 /* ========================================== */
 .splash-screen {
   position: fixed;
-  top: 0;
-  left: 0;
+  inset: 0;
   width: 100vw;
   height: 100vh;
-  background: radial-gradient(circle at center, #1e293b, #0f172a);
+  background: linear-gradient(135deg, #060e1a 0%, #0b192d 55%, #071322 100%);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 999999;
   cursor: pointer;
-  transition: opacity 0.4s ease, visibility 0.4s ease;
+  overflow: hidden;
+  padding: 20px;
+  transition: opacity 0.25s ease, visibility 0.25s ease;
+}
+
+.iqra-splash-join-outer {
+  position: relative;
+  width: 100%;
+  max-width: 550px;
+  padding: 10px;
+}
+
+.iqra-splash-rail-l {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 8px;
+  height: 120px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #38bdf8, #10b981);
+  animation: iqraSplashJoinL 0.85s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+.iqra-splash-rail-r {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 8px;
+  height: 120px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #10b981, #fbbf24);
+  animation: iqraSplashJoinR 0.85s cubic-bezier(0.2, 0.9, 0.25, 1) both;
 }
 
 .splash-card {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  border-radius: 22px;
+  padding: 36px 28px 28px;
   text-align: center;
   color: #ffffff;
+  background: rgba(9, 19, 36, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  box-shadow: 0 26px 65px rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(14px);
+  animation: iqraSplashAssemble 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.splash-icon {
-  width: 76px;
-  height: 76px;
-  margin: 0 auto 16px;
-  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
-  border-radius: 20px;
+.iqra-vis-stage {
+  position: relative;
+  width: 122px;
+  height: 122px;
+  margin: 0 auto 12px;
+  border-radius: 26px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 2.4rem;
-  box-shadow: 0 10px 25px rgba(37, 99, 235, 0.4);
+  border: 2px solid #38bdf8;
+  background: rgba(56, 189, 248, 0.14);
+  transition: transform 0.25s ease, border-color 0.25s ease, background 0.25s ease;
+}
+
+.iqra-vis-stage.pop {
+  animation: iqraSplashPop 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.iqra-vis-main-i {
+  font-size: 50px;
+  color: #38bdf8;
+}
+
+.iqra-vis-badge {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  background: #0f172a;
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+}
+
+.iqra-vis-caption {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  margin-bottom: 16px;
+  min-height: 20px;
+  color: #38bdf8;
 }
 
 .splash-title {
-  font-size: 2.2rem;
+  margin: 0;
+  font-size: clamp(26px, 4.2vw, 36px);
   font-weight: 800;
-  letter-spacing: -0.5px;
-  background: linear-gradient(135deg, #ffffff, #93c5fd);
-  background-clip: text;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  margin-bottom: 8px;
+  letter-spacing: -0.4px;
+  line-height: 1.2;
+  color: #ffffff;
 }
 
-.splash-subtitle { font-size: 0.95rem; color: #94a3b8; margin-bottom: 16px; }
+.splash-subtitle {
+  margin: 8px 0 14px;
+  font-size: clamp(14px, 1.9vw, 16px);
+  font-weight: 500;
+  color: #e2e8f0;
+}
 
 .splash-dev {
   display: inline-block;
-  padding: 4px 12px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 20px;
-  font-size: 0.8rem;
-  color: #60a5fa;
+  padding: 6px 16px;
+  background: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  border-radius: 8px;
+  font-size: 13px;
+  color: #6ee7b7;
   font-weight: 600;
+  margin-bottom: 20px;
 }
 
 .splash-loader {
-  width: 140px;
-  height: 4px;
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 4px;
-  margin: 22px auto 0;
-  position: relative;
+  width: 100%;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
   overflow: hidden;
 }
 
-.splash-loader::after {
-  content: "";
-  position: absolute;
-  left: -50%;
-  width: 50%;
+.iqra-splash-loader-fill {
   height: 100%;
-  background: #3b82f6;
-  animation: loadSlide 1.2s infinite ease-in-out;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10b981, #38bdf8, #fbbf24);
+  transition: width 0.08s linear;
 }
-@keyframes loadSlide { 0% { left: -50%; } 100% { left: 100%; } }
 
-.splash-hint {
-  font-size: 0.75rem;
-  color: #64748b;
-  margin-top: 14px;
+@keyframes iqraSplashJoinL {
+  0% { opacity: 0; left: -120px; }
+  100% { opacity: 1; left: 0; }
+}
+
+@keyframes iqraSplashJoinR {
+  0% { opacity: 0; right: -120px; }
+  100% { opacity: 1; right: 0; }
+}
+
+@keyframes iqraSplashAssemble {
+  0% { opacity: 0; transform: scale(0.95) translateY(12px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes iqraSplashPop {
+  0% { opacity: 0.3; transform: scale(0.82) rotate(-6deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
 }
 
 /* APP LAYOUT */
